@@ -16,33 +16,7 @@ from test_framework.util import *
 from test_framework.mininode import NetworkThread
 from test_framework.nodemessages import *
 from test_framework.bumessages import *
-from test_framework.bunode import BasicBUCashNode, BUProtocolHandler
-
-class NodeProtoHandler(BUProtocolHandler):
-    def __init__(self):
-        self.remote_xversion = None
-        self.pong_received = 0
-        BUProtocolHandler.__init__(self)
-
-    def on_version(self, conn, message):
-        self.show_debug_msg("version received\n")
-        self.remoteVersion = message.nVersion
-
-    def on_verack(self, conn, message):
-        self.show_debug_msg("verack received\n")
-        self.verack_received = True
-
-    def on_xverack(self, conn, message):
-        self.show_debug_msg("xverack received\n")
-        self.xverack_received = True
-
-    def on_xversion(self, conn, message):
-        self.show_debug_msg("xversion received\n")
-        self.remote_xversion = message
-
-    def on_pong(self, conn, message):
-        self.show_debug_msg("pong received\n")
-        self.pong_received += 1
+from test_framework.bunode import BasicBUCashNode, VersionlessProtoHandler
 
 
 class MyTest(BitcoinTestFramework):
@@ -75,7 +49,7 @@ class MyTest(BitcoinTestFramework):
         self.pynode = pynode = BasicBUCashNode()
 
         self.hndlr = pynode.connect(0, '127.0.0.1', p2p_port(0), self.nodes[0],
-                       protohandler =NodeProtoHandler(),
+                       protohandler =VersionlessProtoHandler(),
                        send_initial_version = send_initial_version)
         self.hndlr.allow0Checksum = True
 
@@ -107,7 +81,7 @@ class MyTest(BitcoinTestFramework):
         conn.wait_for(lambda : conn.remote_xversion)
 
         conn.send_message(msg_ping())
-        conn.wait_for(lambda : conn.pong_received)
+        conn.wait_for(lambda : conn.pong_counter)
         # check that we are getting 0-value checksums from the BU node
         assert(self.hndlr.num0Checksums > 0)
 
