@@ -1,7 +1,7 @@
-Release Notes for Bitcoin Unlimited Cash Edition 1.5.1.0-rc1
+Release Notes for Bitcoin Unlimited Cash Edition 1.5.1.0-rc2
 =========================================================
 
-Bitcoin Unlimited Cash Edition release candidate 1 for version 1.5.1.0 is now available from:
+Bitcoin Unlimited Cash Edition release candidate 2 for version 1.5.1.0 is now available from:
 
   <https://bitcoinunlimited.info/download>
 
@@ -38,8 +38,17 @@ Other than that upgrading from a version lower than 1.5.0.1 your client is proba
 on a minority chain and need some manual intervention to make so that it follow the majority
 chain after the upgrade. For more detail please look at `reconsidermostworkchain` RPC commands.
 
-Main Changes
-------------
+Bug Fixed in 1.5.1.0-rc2
+------------------------
+
+- Making Xversion more permission in the initial handshake
+- Set EB properly while in SV mode
+- Ensure that blk files storage operate on an append-only basis
+- Various minor fixes/improvements to thwe python QA framework
+- Reduce the last of thinblock/preferential timer to 1 sec from 10 sec.
+
+Main Changes in 1.5.1
+---------------------
 
 - 10x transaction processing performance
 - Extended version message: [xversion](https://github.com/BitcoinUnlimited/BitcoinUnlimited/blob/release/doc/xversionmessage.md)
@@ -48,29 +57,20 @@ Main Changes
 Commit details
 -------
 
-
-- `9f9b2a019` bump version to 1.5.1 (Andrew Stone)
-- `f0a7354a9` Refactor p2p messaging (#1483) (Greg Griffith)
-- `a53d1f1d7` add checkpoints for BCH and BSV chains (#1478) (Greg Griffith)
-- `44307cc45` Optimization 3 - give mapBlockIndex its own lock rather than using cs_main & related cleanup (#1487) (Andrew Stone)
-- `ef6bbfd0a` Optimization 2 - Remove cs_main locking around nodestate (replace with finer grained lock).  Make txCommitQ a pointer so that it can be efficiently swapped out.  Allow requestManager to make 10k burst and 5k sustained requests per second. (#1485) (Andrew Stone)
-- `e78c216db` if parent data structure is corrupt, assert in debug code, and clear it out and continue in release code (Andrew Stone)
-- `1952c26df` Need to add FORCE when building the xversionkeys.h in Makefile.am (Peter Tschipper)
-- `b5068568f` add a small test for zero checksums, tolerate them in the mininode (if configured), and simplify handling of common xversion integer value (Andrew Stone)
-- `23de6af99` fix makefile to properly compile xversionkeys.h on windows (Greg Griffith)
-- `57824c815` fix the way transactions from committed blocks are removed from the mempool (Andrew Stone)
-- `3c5d41f71` Change settings in leveldb to prevent write pauses during reindex (#1459) (Peter Tschipper)
-- `99ac7c54d` Temporarily disable win32 cross compilation and unit tests on Travis (Andrea Suisani)
-- `7c11bcddc` Allow BU nodes to pass xversion config to drop checksums from passed messages.  These checksums inefficient and are not necessary for several reasons -- TCP already has message checksums, for one (Andrew Stone)
-- `72759ccd0` Improve performance of wallet-hd.py (#1431) (Peter Tschipper)
-- `5dfcf187a` Log message for REJECT_WAITING was not printing out reason code (#1475) (Peter Tschipper)
-- `93675012c` Extended version message (xversion) (#1236) (awemany)
-- `2a1afafef` fix qa tests for fork changes (Andrew Stone)
-- `3de9bd56a` LTOR fixes for unit tests (#1479) (Greg Griffith)
-- `91037d1e0` Remove DS_Store WindowBounds bytes object (Jonas Schnelli)
-- `948d333f7` BUCash 1.5.0.2 release notes (Andrea Suisani)
-- `3a8853125` Remove excessiveBlockSize and Acceptance Depth from QT (Peter Tschipper)
-
+`4699c035f` Add rc tag to BU version if rc is higher than 0 (#1519) (Andrea Suisani)
+`3918ad3ea` Allow early pings and include a functional test for that (#1517) (awemany)
+`068467377` Set EB and max script ops for the SV chain on startup. (#1518) (Peter Tschipper)
+`2ab8b61d0` Add more log info to "missing or spent" error condition in ConnectBlockDependencyOrdering (#1513) (Andrea Suisani)
+`ded3d6258` Remove old version code (#1486) (Greg Griffith)
+`7e93e1242` Integration tests: Factor out some common boilerplate code (#1512) (awemany)
+`705d745c6` .gitignore: Add output from running txPerf (#1508) (awemany)
+`5664663ad` Making xversion more permissive (#1515) (awemany)
+`cdb1eb498` Reduce preferential Graphene/Xthin timers to 1 second each (#1511) (Jonathan Toomim)
+`c891c1478` Make checkpoints modifiable and modify them for the BCH/SV chains (#1509) (Peter Tschipper)
+`f11092713` add missing DB_LAST_BLOCK write in WriteBatchSync (#1504) (Greg Griffith)
+`fb330abb1` Replace FORCE rule in src/Makefile.am (#1500) (awemany)
+`8dd66ed4d` Simplify RPC tests by cleaning up connect_nodes_bi calls (#1506) (awemany)
+`1c774653c` BUCash release notes for version 1.5.1.0 Release Candidate 1 (Andrea Suisani)
 
 Credits
 =======
@@ -78,13 +78,7 @@ Credits
 Thanks to everyone who directly contributed to this release:
 
 - Andrea Suisani
-- Andrew Stone
 - awemany
 - Greg Griffith
+- Jonathan Toomim
 - Peter Tschipper
-
-We have backported an amount of changes from other projects, namely Bitcoin Core.
-
-Following all the indirect contributors whose work has been imported via the above backports:
-
-- Jonas Schnelli
