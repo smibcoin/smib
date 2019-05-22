@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# Copyright (c) 2015-2017 The Bitcoin Unlimited developers
+# Copyright (c) 2019 The Bitcoin Unlimited developers
 """
 Tests to check if basic electrum server integration works
 """
@@ -7,28 +7,16 @@ import random
 from test_framework.util import waitFor, assert_equal
 from test_framework.test_framework import BitcoinTestFramework
 from test_framework.loginit import logging
+from test_framework.electrumutil import compare, bitcoind_electrum_args
 
-def compare(node, key, expected, is_debug_data = False):
-    info = node.getelectruminfo()
-    logging.debug("expecting %s == %s from %s", key, expected, info)
-    if is_debug_data:
-        info = info['debuginfo']
-    if key not in info:
-        return False
-    return info[key] == expected
 
 class ElectrumBasicTests(BitcoinTestFramework):
 
     def __init__(self):
         super().__init__()
-        self.electrum_port = random.randint(40000, 60000)
-        self.monitoring_port = random.randint(40000, 60000)
-
         self.setup_clean_chain = True
         self.num_nodes = 1
-        self.extra_args = [["-debug=electrum", "-electrum=1", "-debug=rpc",
-            "-electrum.port=" + str(self.electrum_port),
-            "-electrum.monitoring.port=" + str(self.monitoring_port)]]
+        self.extra_args = [bitcoind_electrum_args()]
 
     def run_test(self):
         n = self.nodes[0]
