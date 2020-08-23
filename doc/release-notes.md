@@ -1,7 +1,7 @@
-Release Notes for BCH Unlimited 1.8.0
+Release Notes for BCH Unlimited 1.9.0
 ======================================================
 
-BCH Unlimited version 1.8.0 is now available from:
+BCH Unlimited version 1.9.0 is now available from:
 
   <https://bitcoinunlimited.info/download>
 
@@ -10,9 +10,9 @@ Please report bugs using the issue tracker at github:
   <https://github.com/BitcoinUnlimited/BitcoinUnlimited/issues>
 
 This is a major release of BCH Unlimited compatible with the upcoming protocol upgrade of the Bitcoin Cash network. You could find
-May 15th, 2020 upgrade specifications here:
+Nov 15th, 2020 upgrade specifications here:
 
-- https://gitlab.com/bitcoin-cash-node/bchn-sw/bitcoincash-upgrade-specifications/-/blob/master/spec/2020-05-15-upgrade.md
+- https://gitlab.com/bitcoin-cash-node/bchn-sw/bitcoincash-upgrade-specifications/-/blob/master/spec/2020-11-15-upgrade.md
 
 The following is a list of the previous network upgrades specifications:
 
@@ -20,7 +20,9 @@ The following is a list of the previous network upgrades specifications:
 - https://gitlab.com/bitcoin-cash-node/bchn-sw/bitcoincash-upgrade-specifications/-/blob/master/spec/nov-13-hardfork-spec.md (Nov 13th '17, ver 1.1.2.0)
 - https://gitlab.com/bitcoin-cash-node/bchn-sw/bitcoincash-upgrade-specifications/-/blob/master/spec/may-2018-hardfork.md (May 15th '18, ver 1.3.0.0, 1.3.0.1, 1.4.0.0)
 - https://gitlab.com/bitcoin-cash-node/bchn-sw/bitcoincash-upgrade-specifications/-/blob/master/spec/2018-nov-upgrade.md (Nov 15th '18, ver 1.5.0.0, 1.5.0.1, 1.5.0.2, 1.5.1.0)
-- https://gitlab.com/bitcoin-cash-node/bchn-sw/bitcoincash-upgrade-specifications/-/blob/master/spec/2019-05-15-upgrade.md (May 15th '19, ver 1.6.0.0)
+- https://gitlab.com/bitcoin-cash-node/bchn-sw/bitcoincash-upgrade-specifications/-/blob/master/spec/2019-05-15-upgrade.md (May 15th '19, ver 1.6.0)
+- https://gitlab.com/bitcoin-cash-node/bchn-sw/bitcoincash-upgrade-specifications/-/blob/master/spec/2019-11-15-upgrade.md (Nov 15th '19, ver 1.7.0)
+- https://gitlab.com/bitcoin-cash-node/bchn-sw/bitcoincash-upgrade-specifications/-/blob/master/spec/2020-05-15-upgrade.md (May 15th '20, ver 1.8.0)
 
 Upgrading
 ---------
@@ -30,377 +32,387 @@ shut down (which might take a few minutes for older versions), then run the
 installer (on Windows) or just copy over /Applications/Bitcoin-Qt (on Mac) or
 bitcoind/bitcoin-qt (on Linux).
 
-Main Changes in 1.8.0
+Main Changes in 1.9.0
 ---------------------
 
 This is list of the main changes that have been merged in this release:
 
-- Project rebrand to BCH Unlimited
-- Increase length of unconfirmed transaction to 500
-- Drastically improve performance of mempool management
-- OP_REVERSEBYTES implementation
-- SigChecks implementation
-- Failure recovery for Graphene
-- Graphene improve block construction reliability
-- Improve QA tests (both units and functional tests)
-- Reduce resource requirement for Parallel Validation
-- Fix datadir compatibility problem due to unspecified ABC parking/unparking chain concept
-- Clean up and update the seeders list
-- Various improvements to deadlock detectors
-- Misc improvements to IBD
-- Use ctor to improve fetching tx from disc (txindex=1)
-- Add a priority queue for urgent message processing
-- Documentation update and improvements
-- Improve ElectrsCash integration
-- Rewrite of the fee estimator
-
-
-Features Details
-----------------
-
-### Increase length of unconfirmed transaction to 500 and mempool management improvements
-
-In previous release (1.7) we [improved](https://github.com/BitcoinUnlimited/BitcoinUnlimited/blob/release/doc/release-notes/release-notes-bucash1.7.0.md#new-cpfp-and-long-chains-of-unconfirmed-transactions) the code base to deal with chain of unconfirmed transactions in the mempool during the `getblocktemplate` work by 2 order of magnitudes. In this release O(n^2) complexity was [removed]( https://github.com/BitcoinUnlimited/BitcoinUnlimited/pull/2020) from the code that evict transactions from the mempool after they are included in a block that won the PoW lottery, and the [code]( https://github.com/BitcoinUnlimited/BitcoinUnlimited/pull/2032) that adds a transaction to a long chain in the mempool was optimized.
-
-That let us increase the maximum length on unconfirmed transactions accepted in the mempool to 500 without hitting any penalty performance wise.
-
-Increasing unilaterally such parameter is not something a single implementation, especially if not the most used, could do without some care. The problem is that this parameter is something we call "quasi-consensus" or in other words: there exists network wide configuration values that, if inconsistent, cause undesirable network behavior (but do not cause a fork).
-
-An example of this undesirable side effect is increasing the chance of success of double spend attacks. This is due to the fact that if BCH Unlimited accept, let's say, chain as long as 500 transactions whereas all the rest of the network set the limit to 50. To mitigate this side effect we implemented Intelligent unconfirmed transaction forwarding, i.e. when a block comes in that confirms enough parent transactions to make the transaction valid in non-BU mempools, a double-spender is essentially racing the entire BU network to push his double-spend into the miner nodes that now accept the transaction.
-
-Another unwanted side effect is the opening of new attack vector, which is usually called [reverse respend attack](https://gist.github.com/sickpig/231fbde2839a889d67848180d65f17b0#attack-scenario-2-reverse-respend). Basically the attacker leverage the discrepancy of network policy mixing unconfirmed UTXO with confirmed UTXO trying to be successful at double spending. This attack is completely solved by BCH Unlimited adding a constraint on transactions that has more than ABC max ancestor limits parents, which is that those could spend only one input, hence the attacker cannot mix UTXOs, so no reverse respend attack can't be carried out.
-
-### Failure recovery for Graphene
-
-Graphene is a probabilistic set reconciliation protocol that trades smaller block sizes for an increase in failure rate. Currently, Graphene is tuned so that one block is expected to fail each day, but far fewer failures are observed in practice. Nevertheless, failures do occur and the remedy is to restart the block download process using an alternative protocol such as XThin or Compact Blocks. In this release we implemented the failure recovery scheme introduced in the [most recent](https://people.cs.umass.edu/~gbiss/graphene.sigcomm.pdf) Graphene paper in order to salvage the block instead of starting over.
-
-The failure recovery protocol uses a second Bloom filter and IBLT. One of the most important aspects to achieving optimal failure recovery size and performance is in properly setting the parameters for these data structures as detailed in the paper. I have made a [separate effort](https://github.com/bissias/graphene-experiments/blob/master/jupyter/graphene_v2_param_estimates.ipynb) to the translate the equations from the paper into python code, which I then compared against the paper's numerical results for several representative examples. For this PR, I translated the python code to C++ and also implemented a unit test to ensure that output for one example test point matches that of the python code.
+- ASERT: new difficulty adjustment algorithm
+- DSProof: Double spend Proof
+- libsecp256k1 update
+- Benchmark suites update
+- QA test improvements
+- Improve code base parallelism
+- Bundled with ElectrsCash new version 2.0.0
+- Xversion upgrade
 
 Commit details
 --------------
 
-- `594bde7e8` fix doublespend issue in schnorrsig test (#2160) (Andrew Stone)
-- `bdf535868` unnecessary to convert to and from UniValue (#2159) (Andrew Stone)
-- `5ab729661` On startup, use reconsidermostworkchain() when chain not synced (#2158) (Peter Tschipper)
-- `f8e612aa1` implement sigchecks consensus rules (Andrew Stone)
-- `ea08074ca` cherry pick from ABC 18708a54d [sigcheck] Add per tx limit (Amaury Séchet)
-- `3676158e3` cherry pick ABC 276a95b871 (Andrew Stone)
-- `9a804694c` [standardness] activate SCRIPT_VERIFY_INPUT_SIGCHECKS in next upgrade (Mark Lundeberg)
-- `4cd9393cc` implement sigcheck limits as defined in the 2020 may hard fork. (Andrew Stone)
-- `d050e39a3` implement sigcheck counting as defined in the 2020 may hard fork at the script level.  Enforcement of sigcheck limits is not implemented in this commit. (Andrew Stone)
-- `0fdb12127` Thread locking (#2157) (Andrew Stone)
-- `64765352f` connections are not necessarily evicted in connection order.  update nodehandling.py test to reflect that (#2156) (Andrew Stone)
-- `8c313e37b` fix comptool problem (#2154) (Andrew Stone)
-- `1f65d1122` increase port range to minimize conflicts when running rpc_tests.py (#2155) (Andrew Stone)
-- `d15f1710a` Gradually decay assigned misbehavior over time (#2143) (Peter Tschipper)
-- `39d4a4405` Use MAX_THINTYPE_BLOCKS_IN_FLIGHT to determine the chain length… (#2152) (Peter Tschipper)
-- `82effdedb` Refactor ReconstructBlock in graphene (#2147) (bissias)
-- `31e3c4166` Add missing lock to CDB Flush (#2153) (Peter Tschipper)
-- `cf25f0f18` [qa] Add cashaccount activation height argument (#2151) (dagurval)
-- `f20dc55b9` [qa] Improved version parsing in test (#2150) (dagurval)
-- `5af869aa9` [layout] Update various icon and splash screen using the new na… (#2148) (Andrea Suisani)
-- `cac784264` [qa] Add a timeout parameter to sync_blocks (#2138) (Andrea Suisani)
-- `99273531d` Use a CNodeRef rather than explicit reference  counting in PV (#2145) (Peter Tschipper)
-- `4ce5b9e96` [rebrand] BUcash to BCH Unlimited (#2142) (Andrea Suisani)
-- `6503ffc1c` fix lockheld checks, throw meaningful logic errors rather than… (#2140) (Griffith)
-- `1b5465279` delete duplicate bunode.py file (#2144) (Griffith)
-- `dfb4fb1c7` Fix mempool_packages.py with long chained transactions (#2139) (Peter Tschipper)
-- `e434cb828` Fix a pack of nits (#2137) (Peter Tschipper)
-- `1ef846738` Add missing locks and fix false positive clang warnings - part 3 (#2126) (Andrea Suisani)
-- `32e87d60b` some graphene block fixes (#2130) (Andrew Stone)
-- `3331b775a` Make IsAlreadyValidating() more granular by checking for hash (#2133) (Peter Tschipper)
-- `76d3ab410` op_reversebytes_activitation fix (#2131) (Andrew Stone)
-- `c6b4c4942` Updating bitcoinforks.org operetade seeders. (#2123) (Andrea Suisani)
-- `e9ad1a50a` Turn variables that store CB/GR salt used for any given peers i… (#2120) (Andrea Suisani)
-- `956d4b8e4` check the correct vBlocksToAnnounce (#2125) (Griffith)
-- `383b9729a` randomlyDontInv tweak has to affect only to MSG_TX INVs (#2127) (Andrea Suisani)
-- `d96fe626a` Add missing locks and fix false positive clang warnings - part 2 (#2124) (Andrea Suisani)
-- `cd7763c79` improve lock order debug printing (#2128) (Griffith)
-- `3d6201103` enforce lock ordering by checking pointer values instead of mutex name (#2116) (Griffith)
-- `0819d3aba` Add missing locks - part 1 (#2121) (Andrea Suisani)
-- `4a41ee6bc` Just use 3 nodes in mempool_push.py (Andrea Suisani)
-- `f7ae44e67` Use new getters to retrieve BCH default policy for chain of unconfirmed txs (Andrea Suisani)
-- `93cc85090` Add new post-fork ancestor and descendants limit. (Dagur Valberg Johannsson)
-- `536f44a0c` Move mempool policy constants to policy/mempool.h (Dagur Valberg Johannsson)
-- `092601dc2` Silence sync.h warning we got when  compiling with clang `-Wthread-safety-analysis` on (Andrea Suisani)
-- `7457db829` fix lock ordering issue between cs_utxo and cs_blockvalidationthread (Greg-Griffith)
-- `8318646dc` Add missing cs_vSend while accessing vSendMsg.size() (Andrea Suisani)
-- `910b753ce` Annotate GetTotalRecvSize with EXCLUSIVE_LOCKS_REQUIRED(cs_vRecvMsg) (Andrea Suisani)
-- `2fdac73bf` Use correct critical section name in net.h GUARDED_BY macro (Andrea Suisani)
-- `65ff1b023` Silence sync.h warning we got when  compiling with clang `-Wthread-safety-analysis` on (Andrea Suisani)
-- `a660fde2b` Set default txn chain length to 500 (#2080) (Peter Tschipper)
-- `960bae26a` Formatting prevector code and related unit tests/benchs (Andrea Suisani)
-- `328f446d6` prevector: avoid misaligned member accesses (Anthony Towns)
-- `7d99c72a5` Use correct C++11 header for std::swap() (Hennadii Stepanov)
-- `af4eb785c` Remove unused includes (practicalswift)
-- `257bf7988` speed up Unserialize_impl for prevector (Akio Nakamura)
-- `ff7c1bb0f` Drop defunct prevector compat handling (Ben Woosley)
-- `c8582b431` warnings: Compiler warning on memset usage for non-trivial type (Lenny Maiorani)
-- `e3a0a5a6e` refactor: Lift prevector default vals to the member declaration (Ben Woosley)
-- `47485b11a` Explicitly initialize prevector _union (Ben Woosley)
-- `dcbe3e5f2` Remove default argument to prevector constructor to remove ambiguity (Ben Woosley)
-- `0b52ede4c` Explicitly initialize prevector::_union to avoid new warning (Matt Corallo)
-- `39687de10` Make prevector::resize() and other prevector operations much faster (Wladimir J. van der Laan)
-- `bee59af43` prevector: assert successful allocation (Cory Fields)
-- `dd1298abf` Fix header guards using reserved identifiers (Dan Raviv)
-- `f4fe81ebd` Port of Core  #9505: Prevector Quick Destruct (Jeremy Rubin)
-- `db507eedb` Add SSE41 and AVX2 libreary to bitcoin-miner linker flag (Andrea Suisani)
-- `28d530e73` Fix --disable-asm for newer assembly checks/code (Luke Dashjr)
-- `927e87b20` build: always attempt to enable targeted sse42 cxxflags (Cory Fields)
-- `20507a629` Enable double-SHA256-for-64-byte code on 32-bit x86 (Pieter Wuille)
-- `856aafb1a` 8-way AVX2 implementation for double SHA256 on 64-byte inputs (Pieter Wuille)
-- `5a35a870f` 4-way SSE4.1 implementation for double SHA256 on 64-byte inputs (Pieter Wuille)
-- `3902527ad` Use SHA256D64 in Merkle root computation (Pieter Wuille)
-- `8f8a13dbf` Specialized double sha256 for 64 byte inputs (Pieter Wuille)
-- `80696d3c3` Refactor SHA256 code (Pieter Wuille)
-- `1465cea00` Benchmark Merkle root computation (Pieter Wuille)
-- `1f5376729` OP_REVERSEBYTES activation logic (tobiasruck)
-- `79c912c7c` Add create_tx_with_script to blocktools.py (Andrea Suisani)
-- `ad1b22cb1` Move pad_tx from txtools.py to blocktools.py (Andrea Suisani)
-- `17bb4db70` Added OP_REVERSEBYTES+implementation, added (always disabled) activation flag (tobiasruck)
-- `a00cfab1c` Fix a conflict due to the merge of #2068 (Andrea Suisani)
-- `eefbbf11f` Simplify testing RNG code (Pieter Wuille)
-- `2e5c507a3` Make unit tests use the insecure_rand_ctx exclusively (Pieter Wuille)
-- `4be4f5f52` Bugfix: randbytes should seed when needed (non reachable issue) (Pieter Wuille)
-- `222a18afe` Introduce a Shuffle for FastRandomContext and use it in wallet and coinselection (Pieter Wuille)
-- `c74b9b2e2` Use a local FastRandomContext in a few more places in net (Pieter Wuille)
-- `63fcdb48a` Make addrman use its local RNG exclusively (Pieter Wuille)
-- `58be83a48` Fix FreeBSD build by including utilstrencodings.h (Wladimir J. van der Laan)
-- `e4fb4e0b7` Make FastRandomContext support standard C++11 RNG interface (Pieter Wuille)
-- `0f4e31059` Minimal code changes to allow msvc compilation. (Aaron Clauson)
-- `a5f86d49b` Use nullptr instead of the macro NULL in random.cpp (Andrea Suisani)
-- `d73104ec9` Check if sys/random.h is required for getentropy on OSX. (James Hilliard)
-- `55f72968b` random: only use getentropy on openbsd (Cory Fields)
-- `2961e8d48` Clarify entropy source (Pieter Wuille)
-- `0742c908e` Use cpuid intrinsics instead of asm code (Pieter Wuille)
-- `99832ee4b` random: fix crash on some 64bit platforms (Cory Fields)
-- `7d679eb11` Add RandAddSeedSleep (Matt Corallo)
-- `789c5076e` Add internal method to add new random data to our internal RNG state (Matt Corallo)
-- `993c646e7` Maintain state across GetStrongRandBytes calls (Pieter Wuille)
-- `04b8c30f2` Use sanity check timestamps as entropy (Pieter Wuille)
-- `bc265ff00` Test that GetPerformanceCounter() increments (Pieter Wuille)
-- `9260157f2` Use hardware timestamps in RNG seeding (Pieter Wuille)
-- `aaea4badc` Add attribute [[noreturn]] (C++11) to functions that will not return (practicalswift)
-- `6c74b4489` Fix resource leak (Dag Robole)
-- `eee0f220a` Use rdrand as entropy source on supported platforms (Pieter Wuille)
-- `1338d1cad` scripted-diff: Use new naming style for insecure_rand* functions (Pieter Wuille)
-- `0947c5117` scripted-diff: Use randbits/bool instead of randrange where possible (Pieter Wuille)
-- `be6dd066a` Use randbits instead of ad-hoc emulation in prevector tests (Pieter Wuille)
-- `574f88313` Replace rand() & ((1 << N) - 1) with randbits(N) (Pieter Wuille)
-- `b4e4e868d` Make CScript (and prevector) c++11 movable. (Pieter Wuille)
-- `4ec35923c` Replace more rand() % NUM by randranges (Pieter Wuille)
-- `fe1ddf539` scripted-diff: use insecure_rand256/randrange more (Pieter Wuille)
-- `285dedab3` Add various insecure_rand wrappers for tests (Pieter Wuille)
-- `feec3a9ee` Merge test_random.h into test_bitcoin.h (Pieter Wuille)
-- `af4f97bfd` Deduplicate SignatureCacheHasher (Jeremy Rubin)
-- `233ad91f2` Add FastRandomContext::rand256() and ::randbytes() (Pieter Wuille)
-- `c7aca8bcc` Add a FastRandomContext::randrange and use it (Pieter Wuille)
-- `067932805` Switch FastRandomContext to ChaCha20 (Pieter Wuille)
-- `3d5ca18eb` Add ChaCha20 (Wladimir J. van der Laan)
-- `8684152d7` Introduce FastRandomContext::randbool() (Pieter Wuille)
-- `3804487bf` random: Add fallback if getrandom syscall not available (Wladimir J. van der Laan)
-- `4a8d6f2e9` sanity: Move OS random to sanity check function (Wladimir J. van der Laan)
-- `93891a7cd` util: Specific GetOSRandom for Linux/FreeBSD/OpenBSD (Wladimir J. van der Laan)
-- `4c79f9c80` Don't use assert for catching randomness failures (Pieter Wuille)
-- `65d6e1eb7` Always require OS randomness when generating secret keys (Pieter Wuille)
-- `ff4257007` Build cashlib only on linux (#2115) (Andrea Suisani)
-- `d6ba937f8` update all seenLockOrder maps when a new lock is seen (#2110) (Griffith)
-- `91e517e8d` No need to explicitly add SCRIPT_ENABLE_CHECKDATASIG (Andrea Suisani)
-- `9017b387b` Fix a comment minimaldata.py python test (Andrea Suisani)
-- `857709dbd` Remove SCRIPT_VERIFY_MINIMALDATA from the set of standard flags (Andrea Suisani)
-- `809ae618c` add SCHNORR_MULTISIG to mandatory flags (Mark Lundeberg)
-- `b0a361c35` add SCRIPT_VERIFY_MINIMALDATA to mandatory flags (Mark Lundeberg)
-- `55c9080a3` Reformat MANDATORY_SCRIPT_VERIFY_FLAGS and add clang-format exception (Andrea Suisani)
-- `ede381402` drop 'check3' upgrade-conditional-script-failure for Schnorr multisig (Mark Lundeberg)
-- `68c606212` Sync cashlib python test data structure with C++ ones (Andrea Suisani)
-- `4657a0ea6` Make more script validation flags backward compatible (Mark Lundeberg)
-- `a90e9bfc5` Remove NULLDUMMY (Mark Lundeberg)
-- `34aedc8a2` [travis] remove BU special casing to avoid exiting before the timeout (Andrea Suisani)
-- `383e66837` [Minor enhancement]  Startup txindex after ActivateBestChain (#2094) (Andrew Stone)
-- `8d2a872ee` Remove handling for xthin versions < 2 (Peter Tschipper)
-- `3ec2a3195` Update the name tweak used to set/change network upgrade time (Andrea Suisani)
-- `908e53caf` [travis] Give more time to run unit tests (#2108) (Andrea Suisani)
-- `54e7b210e` Add opcodes_tests.cpp to .formatted_files (#2106) (Andrea Suisani)
-- `1ffdf7bb2` clean up some deadlock detector code (#2103) (Griffith)
-- `956270cdb` replace multimaps with safer datastructures (#2084) (Griffith)
-- `2cd680d67` Bump version to 1.8 (#2101) (Andrea Suisani)
-- `9166b7513` Fix edge case in request manager (#2102) (Peter Tschipper)
-- `c8d847819` A few IBD tweaks (#2050) (Peter Tschipper)
-- `c9da8e332` Remove bitprim seeders (#2099) (Andrea Suisani)
-- `f78ac9e52` Run excessive.py again in our QA test suites (#2091) (Andrea Suisani)
-- `859d73737` dont fetch coin from view 3 times when one will do. (#2093) (Griffith)
-- `64287c668` Up the reserved diskspace in CheckDiskSpace() to 100MB (#2095) (Peter Tschipper)
-- `03ee02fe1` Remove EC for sigops (#2097) (Peter Tschipper)
-- `a0d44f971` remove unused state param from updatecoins and spendcoins (#2092) (Griffith)
-- `57f5d3256` [travis] Remove constraints on build time for dependencies and… (#2096) (Andrea Suisani)
-- `05298181a` Change Nov 2019 net upgrade activation to be height based (#2098) (Andrea Suisani)
-- `531027bcf` Better performance for checking p2sh sigops (#2089) (Peter Tschipper)
-- `323a0de80` Mention you need `--allow-modified` to build ElectrsCash from a… (#2085) (Andrea Suisani)
-- `87c8f91e9` Update univalue subtree (#2086) (Andrea Suisani)
-- `9ef026890` Add graphene recovery messages to the priority queue (#2087) (Peter Tschipper)
-- `4c14dd8f7` Implement a release mode action for DbgAssert in `getchaintxsta… (#2090) (Andrea Suisani)
-- `6403cd77c` [port][rpc] Add getchaintxstats and uptime RPC calls (#2070) (Andrea Suisani)
-- `0ace937dc` Increase the second timeout slightly (from 2K to 2.1K) (Andrea Suisani)
-- `e9357ecf5` Reduce time threshold to force travis to save cache and abort (Andrea Suisani)
-- `03711bafb` Update travis.yml according to travis backend errors and warns (Andrea Suisani)
-- `06ab9708e` Failure recovery for Graphene (#2030) (bissias)
-- `a70bb86ae` Do not reset the pblock smart pointer when clearing data (#2083) (Peter Tschipper)
-- `66e5d69c5` fix issue allowing the creation of duplicate reconstruct templa… (#2082) (Griffith)
-- `b3367b729` Don't add more than one unique thintype block in flight (#2081) (Peter Tschipper)
-- `3471f8bf1` Update to Graphene spec for changes in v2.2 (#2055) (bissias)
-- `16df85df7` Speed up the loading of the block index (#2078) (Peter Tschipper)
-- `1a7454a6b` [qa] Add -electrum-only filter (Dagur Valberg Johannsson)
-- `05f46d973` [qa] Add test for server.features (Dagur Valberg Johannsson)
-- `74556246b` [electrum] Tests for 'blockchain.transaction.get' (Dagur Valberg Johannsson)
-- `526480bec` [electrum] More debug info in `getelectruminfo` (Dagur Valberg Johannsson)
-- `5f2f59402` [qa] Test for tx chain with same scripthash (Dagur Valberg Johannsson)
-- `b95feae7f` [qa] Test for electrum.blockchain.get_history (Dagur Valberg Johannsson)
-- `9a0d738df` [qa] Allow passing prev as hexstr in create_block (Dagur Valberg Johannsson)
-- `65f54d8e5` [qa] Electrum helper functions (Dagur Valberg Johannsson)
-- `cc264d5af` Add a test for node eviction (Peter Tschipper)
-- `752676174` fix ordering in compare_exchange_weak (Peter Tschipper)
-- `257428c58` [electrum] Add test for unknown method (#2071) (dagurval)
-- `7083533e5` GetTransaction improvements (#2068) (dagurval)
-- `47a4195bb` Cleanup inactivity checking (Peter Tschipper)
-- `3e1825327` Add the rest of the GUARDED_BY statements in CNode (Peter Tschipper)
-- `1a9e16bb2` Add a few more atomic vars in CNode (Peter Tschipper)
-- `d6ae22005` In CNode make nActivityBytes atomic (Peter Tschipper)
-- `7eedf9b2d` [Giga-Net:] Add a priority queue for urgent message processing (#1721) (Peter Tschipper)
-- `07cd800da` Add Nov 15th 2019 checkpoints for mainnet and testnet (#2053) (Andrea Suisani)
-- `db9cfdf6c` Build latest electrscash (#2069) (Andrew Stone)
-- `d3f106aa2` Get the subver string earlier when we track inbound connections (#2063) (Peter Tschipper)
-- `603763ade` Use BU BCH ppa repository as Berkely DB packages provider (#2065) (Andrea Suisani)
-- `828bd1c93` [gui] Fix input validation for traffic shaping parameters (#2061) (Andrea Suisani)
-- `a9c8f9234` Update copyright year to 2020 (#2058) (Marius Kjærstad)
-- `e77ae4aea` Update ElectrsCash build instruction to take into account binary rename (#2062) (Andrea Suisani)
-- `43d4c7d44` Do not ban a peer for sending a null hash with inv - just ignore instead (#2060) (Peter Tschipper)
-- `191462975` Fix a warning in cashlib.cpp (#2054) (Andrea Suisani)
-- `a763bc65a` Implement two more ban reason codes (#2052) (Peter Tschipper)
-- `441ba0b5c` Don't run CheckBlock() more than once during IBD (#2057) (Peter Tschipper)
-- `a777c7412` fix cashlib decodebase64 error return (#2056) (Andrew Stone)
-- `21aaee43b` Turn off PV for compactblocks_2.py (#2051) (Peter Tschipper)
-- `87c065d9c` [Requires #2020] Don't make copies of CTxMemPoolEntry's in RemoveForBlock() (#2042) (Peter Tschipper)
-- `0e4b5e6f1` Improve block post processing from O(n^2) to O(n) (#2020) (Peter Tschipper)
-- `22d2124bc` Reduce txadmission ancestor chain parsing  by roughly 50% for long ch… (#2032) (Peter Tschipper)
-- `c040c70f9` Clarify comments in CalculateMemPoolAncestors when looking up p… (#2043) (Peter Tschipper)
-- `7bddccaf1` Reduce the retry inteval during IBD (#2049) (Peter Tschipper)
-- `0284d3d07` Improve performance of blocksdb during IBD (#2044) (Peter Tschipper)
-- `9a13c5588` Make the ban reason visible in the QT Banned Peers table (#2048) (Peter Tschipper)
-- `5b1b7fd3e` don't send inv for mempool sync objects (#2046) (bissias)
-- `b8be44170` Start pruning slow peers before we get to the max outbound connections (#2047) (Peter Tschipper)
-- `c453bd169` Flush the blockindex at regular intervals during IBD (#2045) (Peter Tschipper)
-- `2a4893d6a` do not use smart pointer references (#2039) (Peter Tschipper)
-- `f81673204` Do not std::move(ptx) when passing a parameter (#2040) (Peter Tschipper)
-- `2c979f466` enhance the hd44 derivation code to handle 64 byte master seeds (#2041) (Andrew Stone)
-- `fdfcd42a6` Improve MatchFreezeCLTV() according to gandrewstone feedback (Andrea Suisani)
-- `532448906` Fix a typo in MatchFreezeCLTV() (Andrea Suisani)
-- `2cdd07014` Introduce PUBLIC_KEY_HASH160_SIZE and use it in standard.cpp (Andrea Suisani)
-- `b3e587dce` Remove template matching and pseudo opcodes (Pieter Wuille)
-- `18d96c4b3` Minor nits in Xversion doc and comments (#2038) (Andrea Suisani)
-- `d93350541` [Electrum] Flag electrum server in xversion  (#2037) (dagurval)
-- `4ff005ad4` Port wallet optimizations from old coinselection branch. (Andrew Stone)
-- `aa24d86bc` Improve schorrsig.py reliability (Peter Tschipper)
-- `4a6083709` Improve reliability of compactblocks_2.py (Peter Tschipper)
-- `bd1899f38` Do not process any more blocks if shutdown is requested (Peter Tschipper)
-- `3b6ec3384` Add ./autogen.sh and mention installing curl. (Søren Bredlund Caspersen)
-- `a1fb38d07` scanelf needs the right binary file (Søren Bredlund Caspersen)
-- `92c2bd9f8` Remove boost build instructions. (Søren Bredlund Caspersen)
-- `a0cb8e9d2` add patch to BDB build instructions (Søren Bredlund Caspersen)
-- `3bb4f0785` Where to find bitcoin-qt (Søren Bredlund Caspersen)
-- `bcd141c07` Set the mempoolminfee to be the max of either the minrelaytxfee (#2031) (Peter Tschipper)
-- `df15489c1` Add git to list, update link (Søren Bredlund Caspersen)
-- `18c9ed435` net: Improve and document SOCKS code (Wladimir J. van der Laan)
-- `45c0c9a16` Do not run reomoveForBlock() if we are in initial sync (#2026) (Peter Tschipper)
-- `f6d0c430d` revert estimatesmartfee return obj for backwards compatibility (#2025) (Griffith)
-- `411a28c14` [QA only] Isolate QA features from PR #2022 (#2027) (Andrew Stone)
-- `09b83657f` add flag to enable build against libstdc++ debug mode: https://gcc.gnu.org/onlinedocs/libstdc%2B%2B/manual/debug_mode_using.html (Andrew Stone)
-- `41aeb5bd9` Small changes for FreeBSD info (Søren Bredlund Caspersen)
-- `628871a21` Add freebsd build guide (Søren Bredlund Caspersen)
-- `6d32a59a7` Change preparations to dependencies (Søren B. Caspersen)
-- `eb0dc4d6f` Cleanup unix build instructions (Søren B. Caspersen)
-- `2c324a710` Make sure to lock cs_blockvalidationthread during the time (#2024) (Peter Tschipper)
-- `af529ce8d` Update OpenBSD build instructions (#2021) (Søren Bredlund Caspersen)
-- `a3122f1b0` move SyncStorage to before we lock mapblock index (#1764) (Griffith)
-- `f8047aa95` Fee estimater fix (#899) (Griffith)
-- `66af566b8` Wallet lock refactor and fixes (#2019) (Andrew Stone)
-- `0134f7307` Re-enable -limitfreerealy in our unit tests (Peter Tschipper)
-- `30bd0b463` [qa] Allow setting custom electrum bin path (Dagur Valberg Johannsson)
-- `455f7a1c9` Erase() the blockvalidation thread id as the very last step (Peter Tschipper)
-- `b371fd5b2` Trivial: Fix DbgAssert that would never fail (Justaphf)
-- `9f9f6a818` Replace missing ClearCompactBlockStats() (Peter Tschipper)
-- `78471be47` expose the bloom filter capacity to the java layer so that blooms can be created with a larger capacity than elements under the expectation that they will be filled later (Andrew Stone)
-- `39149a188` Add missing lock to IsBlockInFlight() (Peter Tschipper)
-- `97604a198` Cleanup requestmanager_tests.cpp (Peter Tschipper)
-- `5792eb060` Add tests for multi thintype blocks in flight (Peter Tschipper)
-- `31f50b99d` Enable multi thintype blocks in flight (Peter Tschipper)
-- `0d9b29263` #1992 Fix -Wsign-compare warnings in Qt tx graph widget (Justaphf)
-- `faa99af26` Avoid initial package accounting if transaction is alredy in the block (Andrea Suisani)
-- `73c5e4be0` [qa] Add subscription tests for electrum server (Dagur Valberg Johannsson)
-- `d11782b24` Add missing message types to allNetMessages[] (#2005) (Peter Tschipper)
-- `e569de222` Add a description as to why we sort by time for ancestor transactions (#2003) (Peter Tschipper)
-- `7171a7ca1` add java cashlib APIs to access existing merkle block tx extractor (Andrew Stone)
-- `07a25437c` Makes getLabelPublic() to work with string longer than 16 chars (#1988) (Andrea Suisani)
-- `b56e8bcc2` [gitian] Strip electrcash binary before installing (#1979) (Andrea Suisani)
-- `841311512` Set the default behaviour of -limitfreerelay to zero (#2001) (Peter Tschipper)
-- `a5911cf49` Fix mempool sync bug (#1994) (bissias)
-- `610c16a4c` Another pass to use c++11 nullptr across the codebase when appropriate (#1995) (Andrea Suisani)
-- `40c4e570d` [qa] Use connectrum in QA tests (Dagur Valberg Johannsson)
-- `0f86808f8` [qa] Add connectrum electrum library (Dagur Valberg Johannsson)
-- `3fde26ccc` Change the reject message from too-many-inputs to bad-txn-too-many-inputs (Peter Tschipper)
-- `7f4282cc5` Fix mempool_push.py to work with restrictInputs (Peter Tschipper)
-- `cd8a62a4d` Add the reject reason to some of the other tests in this suite (Peter Tschipper)
-- `b003d2107` Add tweak and logic for rejecting txns that have too many inputs (Peter Tschipper)
-- `116419adf` fix an undefined behavior in uint::SetHex (Kaz Wesley)
-- `9c7cd812e` update APIs to pass the blockchain identifier to address encode and decode functions, allowing cashlib to easily handle regtest, testnet and mainnet addresses.  rename throwIllegalState and AddrBlockchainUnlimited for clarity (Andrew Stone)
-- `f688d0c3d` Improve IBD when pruning (Peter Tschipper)
-- `fa0ab2944` Add limitfreerelay to getnetworkinfo() (Peter Tschipper)
-- `2adf6298a` Add readlock when accessing nSequenceId (Peter Tschipper)
-- `d2ce4cc01` Remove giving DOS points for unknown inv types (Peter Tschipper)
-- `157125633` Take out calls to RemoveForReorg() (Peter Tschipper)
-- `9378b76d6` Add a warming about txindex database migration process to 1.7 rel notes (Andrea Suisani)
-- `ef4dc8da9` Add URL for ElectrsCash changelog to the release notes for 1.7.0 (Andrea Suisani)
-- `59e2eea86` Fix computation for smoothed runtime TPS statistic (Justaphf)
-- `509ac8274` Force the log to flush before checking the log for entries (Peter Tschipper)
+- `e03d523c7` Bump version of BCHUnlimited to 1.9 (Andrea Suisani)
+- `5a38ab366` Fix MAX_STANDARD_TX_WEIGHT check (Johnson Lau)
+- `be4e4329d` a few small extra checks: make sure pskip is not nullptr, and be explicit about the uint16 to uint64 type promotion rather than relying on the compiler's implicit rules (Andrew Stone)
+- `371c542ae` Update the user facing name for the miningForkTime tweak (Andrea Suisani)
+- `cf6c258e4` change frac from auto to uint16_t just for clarity. (Griffith)
+- `abb3d9ee5` add asert spec to docs folder (Griffith)
+- `210de0257` port additional asert c++ tests and fix formatting (Griffith)
+- `cc8e2504b` port ASERT daa c++ test from BCHN (contains minor changes) (Griffith)
+- `17b9b0f06` port ASERT daa from BCHN (contains minor changes) (Griffith)
+- `d53a7e29e` add nDAAHalfLife to consensus params (Griffith)
+- `5d55cb348` Add more logging to ctor.py (Andrew Stone)
+- `4198bbd33` Add ctorout.txt to the artifacts set for qa testing (Andrea Suisani)
+- `4f62981e1` Save the spend hash rather than the mempool iterator (Peter Tschipper)
+- `4bc1a779b` break up nodeps build in CI (Griffith)
+- `2b4ab5bde` Correctly remove orphans from the doubleSpendProofStorage (Peter Tschipper)
+- `b8fa47688` Add code comments to DoubleSpendProof.cpp/.h (Peter Tschipper)
+- `8f9e7b163` When validating DSP, return Invalid if P2SH is true or GetOp fails (Peter Tschipper)
+- `4c1ffdac8` Remove unused functions firstSpender(), doubleSpender() (Peter Tschipper)
+- `0b791cdc1` Add DbgAssert() in hashTx() (Peter Tschipper)
+- `0103f9129` Update the double-spend-proof-specification (Peter Tschipper)
+- `3abb57535` change creatHash() and make it GetHash() (Peter Tschipper)
+- `3944684da` Re-enable the early return if respend is not interesting (Peter Tschipper)
+- `0246f38bb` refactor broadcastDSPInv() out of the mempool write lock scope (Peter Tschipper)
+- `dcc6b80fb` Send a reject message is the dsproof was not found when requested (Peter Tschipper)
+- `44e3d196d` Convert assert() statements to DbgAssert() (Peter Tschipper)
+- `af1966edb` Fix potential assert (Peter Tschipper)
+- `84c8b968e` change dsproof to dsproof-beta (Peter Tschipper)
+- `57a471614` Forward dsproofs to SPV peers for descendant txns (Peter Tschipper)
+- `00804e89c` Consolidate duplicate code for dsp broadcasting (Peter Tschipper)
+- `c108933e7` fix failing test in respenddetector_tests.cpp (Peter Tschipper)
+- `0adefa1a7` fix locking issue (Peter Tschipper)
+- `803c07839` Add tests for doublespend proof orphans (Peter Tschipper)
+- `86ec70ec8` Reintroduce the handling of dsproof orphans (Peter Tschipper)
+- `4d2fa151f` Use a multi input transaction for testing dsproof (Peter Tschipper)
+- `000e4ccfc` Add Log message when broadcasting INV for dsproof (Peter Tschipper)
+- `9a9a3cdb8` Remove last check for missing signature (Peter Tschipper)
+- `94e713995` Add check for identical transactions (Peter Tschipper)
+- `2a4c4a60b` Add test for order of transactions in dsproof (Peter Tschipper)
+- `0a2bab0b6` Unit tests for DoubleSpend proofs (Peter Tschipper)
+- `35a458aa2` Add DSPROOF to the allNetMessageType array (Peter Tschipper)
+- `566b9f6dc` Clean up the requesting of a dsproof via and INV message (Peter Tschipper)
+- `8980eddc4` Remove relaying of double spent transactions (Peter Tschipper)
+- `038147e97` Only print out log messages if DSPROOF is enalbed (Peter Tschipper)
+- `b3d3cbc53` Fix Resend Relayer test (Peter Tschipper)
+- `48091facc` Remove the old dsproof broadcasting code (Peter Tschipper)
+- `8a6454a40` Broadcast the dbouble spend from within the respendrelayer trigger (Peter Tschipper)
+- `78baf3c54` change message name from dsproof-beta to dsproof (Peter Tschipper)
+- `8c6a45577` fix getlogcategories.py (Peter Tschipper)
+- `f164d51fc` Fix various complile wanrnings (Peter Tschipper)
+- `c1420c9ec` Add doublespend cpp/h files to .formatted-files (Peter Tschipper)
+- `cb40a023b` fix compile issue for some platforms (Peter Tschipper)
+- `974825702` Fix a host of rebase issues and formatting issues (Peter Tschipper)
+- `524f45c07` Add some more comments and sanity checks (TomZ)
+- `4d8cb8825` Nicely initialize the variable every loop (TomZ)
+- `c9e450390` Import DSP spec from gitlab.com/snippets/1883331 (TomZ)
+- `28ab94520` Import DoubleSpendProof support (TomZ)
+- `e3c734c96` clean up how we use python Proc, add a notice to compact_blocks2 that an exception is expected. (Andrew Stone)
+- `65abd5b8e` Make sure to remove an item when there are no longer any sources (Peter Tschipper)
+- `877c8895b` Add a null check for `CNode*` when sending priority messages (Peter Tschipper)
+- `222da9f7e` Change the isValid description in the validaterawtransaction help text (Peter Tschipper)
+- `0ad088092` adjust locking in pval to avoid cs_main being held thru delay loop (Andrew Stone)
+- `93765a87b` fix a few timing issues in mempool_push that cause rare failures (Andrew Stone)
+- `3bacbb6ab` treat too deep unconf chain tx as orphans (Andrew Stone)
+- `48e4193c3` Avoid deleting core files after inspection, mving it in a different path (Andrea Suisani)
+- `af323b634` Remove useless gdb command from coreanalysis.gdb (Andrea Suisani)
+- `3c808fe30` Add info proc and info proc cmdline to the list of command executed by gdb (Andrea Suisani)
+- `1d4b1f622` Add bitcoind and cores to qa artifacts in case of failure (Andrea Suisani)
+- `bac1dd08a` Print the core file name before trying to extract info from it (Andrea Suisani)
+- `fd3dc175a` Use a catch-all exception when it comes to core dump analysis (Andrea Suisani)
+- `93fff3770` Add missing gdb package in case we need to analyze core dump (Andrea Suisani)
+- `62cb10a3a` Increase DELAY_TIME in mempool_push.py (Andrea Suisani)
+- `63e3de960` Create the temporary folder where to store eventual core dump (Andrea Suisani)
+- `9c70cb410` Timeout individual tests after 20 minutes also when in gitlab CI (Andrea Suisani)
+- `4e87f3a33` update pull-tester rpc test list (Griffith)
+- `97b563b9c` remove signchecks_inputs activation test (Griffith)
+- `a4de1335b` remove signchecks activation py test (Griffith)
+- `98aa733d0` simplify op_reversebytes_activation to op_reversebytes.py (Griffith)
+- `99eac98e7` remove activation for mempool policy. fork has already occurred. (Griffith)
+- `734c06e00` update may activation functions to use IsMay2020Activated (Griffith)
+- `4533ffa51` change may 2020 to block height in chain params, add nov2020 HF MTP (Griffith)
+- `59af25be3` change may 2020 HF variable to use the block height instead of time (Griffith)
+- `09f558410` add nov 2020 HF activation time variable to consensus params (Griffith)
+- `94ae8da66` add new next HF check functions and may HF activated functions (Griffith)
+- `e5a55f518` Make thinblock and grapheneblock checks more permissive (Peter Tschipper)
+- `3bb385725` Handle modifications to mempool between hash access and tx access in graphene (Andrew Stone)
+- `de8434a6b` need to increase timeouts for debug build because mempool check is very slow for large mempools.  need to provide the datadir to bitcoin-cli (Andrew Stone)
+- `461878e71` [cashlib] Export 'sign data' (Dagur Valberg Johannsson)
+- `448d4f631` Implement xversion handshake state (Griffith)
+- `b558c5157` Always send inventory to SPV peers (Peter Tschipper)
+- `de20d9b2e` Change xversion key size (Griffith)
+- `3fc311655` upload qa tests as artifact on qa_tests failure (Griffith)
+- `13859fa24` remove old debugging prints (Peter Tschipper)
+- `f204fd734` When checking for conflicts in mempool_accept.py use a subprocess (Peter Tschipper)
+- `af55941a1` Use sendrawtransaction in mempool_accept.py (Peter Tschipper)
+- `116dd8c56` Serialize AcceptToMemoryPool() (Peter Tschipper)
+- `f52c48b8e` Add missing stack include (Axel Gembe)
+- `983cbb1c9` [electrum] Allow passing switch params with rawarg (Dagur Valberg Johannsson)
+- `d723fb433` [qa] Add tests for `blockchain.*.get_first_use` (Dagur Valberg Johannsson)
+- `17d29fa2b` Fix debug ui -> blockcount and size not updating (Peter Tschipper)
+- `91890c896` remove tag (Peter Tschipper)
+- `74b8585bb` Always ensure we have at least one scriptcheck thread running (Peter Tschipper)
+- `5a4de43f3` Use the correct variable name CI_MERGE_REQUEST_IID (Andrea Suisani)
+- `b25d36df1` Remove MSG_MEMPOOLSYNC as an inventory message type (Peter Tschipper)
+- `1fd81f61f` Split build-debian in two job one for deps and for the actual bitcoind sw (Andrea Suisani)
+- `d015961be` Add NO_RUST parameter to depends Makefile (Andrea Suisani)
+- `1c905aa29` Activate Repo Lockdown bot on GitHub Legacy repository. (Andrea Suisani)
+- `238408531` [electrum] Introduce electrum.blocknotify (#2233) (dagurval)
+- `ed84d5b9f` [qa] Add benchmark comparator tool (freetrader)
+- `f62f2d4c0` [qa] Multiple client electrum subscription test (Dagur Valberg Johannsson)
+- `9b84890e6` [qa] Convert electrum test to async (Dagur Valberg Johannsson)
+- `cf49aaf4e` bump cmake version due to linking problem compiling with old versions (#2230) (Andrew Stone)
+- `e13a49d39` output confirmations and more accurate time in some RPC calls in some edge conditions (#2225) (Andrew Stone)
+- `5b488ba0b` keep unprocessed priority messages, shorten messagehandler sleep (#2224) (Griffith)
+- `6b59ad008` Fix bench_bitcoin command line flags parsing (#2227) (Andrea Suisani)
+- `84b4695df` Remove warning about not NUL-terminated string (Andrea Suisani)
+- `06fc6447c` Fix shadowing warnings on csv parser (Andrea Suisani)
+- `d05f815de` Squashed 'src/fast-cpp-csv-parser/' changes from 3b439a6640..327671c577 (Andrea Suisani)
+- `bb51d6723` Change xversion to match new spec (#2134) (Griffith)
+- `9cc8dccab` Remove reference counting from the requestmanager (#2209) (Peter Tschipper)
+- `e9aefddcd` Do not shutdown bitcoind if ActivateBestChain() fails on startup (#2211) (Peter Tschipper)
+- `0defe16dc` [cashlib] Throw in GetPubKey on invalid argument (Dagur Valberg Johannsson)
+- `d341c5208` Add test case for stack mutation (Chris Pacia)
+- `a1efff086` Add the ability to launch or kill txAdmissionThreads and msgHandlerThreads (#2200) (Peter Tschipper)
+- `bc9c35869` Fix formatting for `cashlib/cashlib.cpp` (#2220) (Andrea Suisani)
+- `19420749b` [cashlib] Handle address type correctly (#2219) (dagurval)
+- `d72461a8e` Make getblock  RPC call works both with block height and block hash (#2205) (Andrea Suisani)
+- `b356ba1ff` Remove a useless assert() from getblockchainfo() (Andrea Suisani)
+- `67bd407bf` [rpc] getblockchaininfo: add size_on_disk, prune_target_size (Daniel Edgecumbe)
+- `c7ff1a5c6` Add mainet and testnet checkpoints for May 2020 net upgrade (Andrea Suisani)
+- `73c79c892` add missing defines for Android cashlib based on libssecp256k1 changes (Andrew Stone)
+- `cad61c742` have mempool tests use global mempool object not locally created one (Greg-Griffith)
+- `0eb33f062` This will come in handy in a short while for benchmarking new UniValue code changes/optimizations. (Calin Culianu)
+- `f4bd47227` update old rpm ius release link (#2215) (Griffith)
+- `dce9ab871` Make getblockheader works both with block height and block hash (#2202) (Andrea Suisani)
+- `f295dcd5c` 4 fix/cleanups (#2199) (Andrew Stone)
+- `583659698` [qa] Electrum tests for `blockchain.address.*` (#2213) (dagurval)
+- `f73a2a9d3` Add a new log category for priority queue messages (#2203) (Peter Tschipper)
+- `3c91b661d` bench: Benchmark blockToJSON (Kirill Fomichev)
+- `54a3c9a6c` bench: Move generated data to a dedicated translation unit (João Barbosa)
+- `eb12dc156` Remove unused includes (Andrea Suisani)
+- `288342cc6` Add `src/bench/bench_constants.h` to `Makefile.bench.include` (#2212) (Andrea Suisani)
+- `ed175e2a9` bench: Benchmark mempoolToJSON (#2206) (Andrea Suisani)
+- `edc2b1389` Disable reconsidermostworkchain during initial bootstrap when chain is not synced (Andrea Suisani)
+- `02b4fc4ee` Change txvalidationcache unit tests to work with the new max len chain limit (#2208) (Andrea Suisani)
+- `37645dad5` add modaloverlay.cpp/h to formatted files (Peter Tschipper)
+- `c7bd75a22` Use compare_exchange_weak when setting bestBlockHeight (Peter Tschipper)
+- `105b6122c` fix format (Peter Tschipper)
+- `285a7db79` Add signal for Header Tip UI update (Peter Tschipper)
+- `bee2d4e77` Add code that went missing during the port from Core. (Peter Tschipper)
+- `203da05d5` [Qt] modalinfolayer: removed unused comments, renamed signal, code style overhaul (Jonas Schnelli)
+- `25839fa97` [Qt] only update "amount of blocks left" when the header chain is in-sync (Jonas Schnelli)
+- `242fd66a6` [Qt] add out-of-sync modal info layer (Jonas Schnelli)
+- `9bfade775` [Qt] make Out-Of-Sync warning icon clickable (Jonas Schnelli)
+- `eb799d4b6` [Refactor] refactor function that forms human readable text out of a timeoffset (Jonas Schnelli)
+- `0709f4d07` Move ActivateBestChain() into ThreadImport() during startup (#2184) (Peter Tschipper)
+- `e67b8c5b6` [giga-net] Concatenate transactions before sending (#1852) (Peter Tschipper)
+- `fe38cf34b` [Giga-net] Activate XVal for newly mined blocks (#1791) (Peter Tschipper)
+- `9213429e5` Speed up OP_REVERSEBYTES test significantly (tobiasruck)
+- `b9ed54231` Error out and exit if unknown command line parameters are used (Andrea Suisani)
+- `b7db11c8e` trivial: Mark overrides as such. (Daniel Kraft)
+- `7f743ad5c` bench: Add block assemble benchmark (MarcoFalke)
+- `05765d9b6` Remove SATOSHI constant from sigcache_tests.cpp (Andrea Suisani)
+- `f1cacf162` benchmark: Removed bench/perf.{cpp.h} (Thomas Snider)
+- `3f62aaba9` bench: Move constructors out of mempool_eviction hot loop (MarcoFalke)
+- `ea3e14617` bench/tests: Avoid copies of CTransaction (MarcoFalke)
+- `2405fb6fb` Fix missing or inconsistent include guards (practicalswift)
+- `b6bc4a612` Add missing bench files to the list of the ones that have to be formatted (Andrea Suisani)
+- `a04452116` Fix a memory leak in bench and use C++1 for loop rather than BOOST_FOREACH (Andrea Suisani)
+- `eafd104f1` Use PACKAGE_NAME instead of hardcoding application name in log message (Wladimir J. van der Laan)
+- `439a25c86` Log debug build status and warn when running benchmarks (Wladimir J. van der Laan)
+- `7ba49f939` Removed CCheckQueueSpeed benchmark (Martin Ankerl)
+- `cc4599f80` Improved microbenchmarking with multiple features. (Martin Ankerl)
+- `c7af95c75` Remove deadlock detector variable definition in bench_bitcoin (Andrea Suisani)
+- `499ac76b7` Remove useless include from Example.cpp (Andrea Suisani)
+- `6a265f8c0` Initialize recently introduced non-static class member lastCycles to zero in constructor (practicalswift)
+- `789b4fdea` Require a steady clock for bench with at least micro precision (Matt Corallo)
+- `58ede7cd2` bench: prefer a steady clock if the resolution is no worse (Cory Fields)
+- `f90ee20e6` bench: switch to std::chrono for time measurements (Cory Fields)
+- `16959e0a1` Remove countMaskInv caching in bench framework (Matt Corallo)
+- `19340bfbd` Changing &vec[0] to vec.data() (Andrea Suisani)
+- `aba39dd86` Avoid unwanted conversion for the PrevectorJob contructor (Andrea Suisani)
+- `14c4eab45` Avoid static analyzer warnings regarding uninitialized arguments (practicalswift)
+- `e9abdbaff` Replace boost::function with std::function for bench suite (Andrea Suisani)
+- `e8ba4a81e` Use FastRandomContext::randrange in src/bench/checkqueue.cpp (Andrea Suisani)
+- `60530c41d` Properly initialize random number generator for the unit tests suite (Andrea Suisani)
+- `40ef87874` [bench] Avoid function call arguments which are pointers to uninitialized values (practicalswift)
+- `dbc84dbf3` bench: Fix initialization order in registration (Wladimir J. van der Laan)
+- `7d0404964` Assert that what might look like a possible division by zero is actually unreachable (practicalswift)
+- `bd59d6a61` Fix a typo in src/bench/perf.cpp (Andrea Suisani)
+- `1fa8b619b` Address ryanofsky feedback on CCheckQueue benchmarks. (Jeremy Rubin)
+- `3c978c714` Add Basic CheckQueue Benchmark (Jeremy Rubin)
+- `4f43bf145` Add missing random generator initialization in bench_bitcoin.cpp (Andrea Suisani)
+- `713256fa8` build: Make "make clean" remove all files created when running "make check" (practicalswift)
+- `e06d1b467` Bugfix: Correctly replace generated headers and fail cleanly (Luke Dashjr)
+- `7cc5f249b` Add microbenchmarks to profile more code paths. (Russell Yanofsky)
+- `491787c6c` bench: Add support for measuring CPU cycles (Wladimir J. van der Laan)
+- `a7a719130` Add deserialize + CheckBlock benchmarks, and a full block hex (Matt Corallo)
+- `feb52902e` bench: Added base58 encoding/decoding benchmarks (Yuri Zhykin)
+- `bc617fe74` bench: Fix subtle counting issue when rescaling iteration count (Wladimir J. van der Laan)
+- `5ca3c9248` Avoid integer division in the benchmark inner-most loop. (Gregory Maxwell)
+- `0f519a504` Try to send xthin blokcs via expedited only if when needed (Andrea Suisani)
+- `f4484ba3f` Use trasaction reference in hasNoDependencies mempool method (Andrea Suisani)
+- `d82171eed` [Doc only] update the xversion spec (#2132) (Griffith)
+- `6a1825bbc` [electrum] Add test for .scripthash.unsubscribe (Dagur Valberg Johannsson)
+- `9cc80486f` Revert "Pin ElectrsCash to v1.1.1 tag (#2167)" (Andrea Suisani)
+- `24c7c9b47` Use correct type for syncMempoolWithPeers tweak (Andrea Suisani)
+- `298d0881c` Removed unused reference to removed tweaks (Andrea Suisani)
+- `e08bee049` remove some commented out code for gui alerts (Greg-Griffith)
+- `22ca076de` change connection limitation log prints to be more descriptive (Greg-Griffith)
+- `b6636e0ff` [electrum] Catch http_get error in getelectruminfo (Dagur Valberg Johannsson)
+- `b084cf4eb` Fixes warning on variable shadowing (Dagur Valberg Johannsson)
+- `a46189e96` try to bump file descriptors to requested amount before setting maxconns (Greg-Griffith)
+- `c49b589a5` set the maxoutboundconns after maxconns as it depends on it (Greg-Griffith)
+- `400cd73af` add missing lot_mutex lock in DeleteCritical method in CLockOrderTracker (Greg-Griffith)
+- `ab516bf84` Add regular blocks to the priority queue (Peter Tschipper)
+- `cf383f79f` Remove duplicate code from TestConservativeBlockValidity() (Peter Tschipper)
+- `449867661` Add bool flag fConservative to TestBlockValidity (Peter Tschipper)
+- `bfe022da5` Move TestConservativeBlockValidity into validation.cpp (Peter Tschipper)
+- `69fed501d` [SECP256K1] Fix issue where travis does not show the logs (Jonas Nick)
+- `c6e94f53b` [SECP256K1] Request --enable-experimental for the multiset module (Fabien)
+- `b9a4ef081` [SECP256K1] Fix a valgrind issue in multisets (Fabien)
+- `e464333f9` Remove secret-dependant non-constant time operation in ecmult_const. (Gregory Maxwell)
+- `04ff1abbf` Preventing compiler optimizations in benchmarks without a memory fence (Elichai Turkel)
+- `987738996` README: add a section for test coverage (Marko Bencun)
+- `3979c6ed3` Overhaul README.md (Tim Ruffing)
+- `48279ad90` Convert bench.h to fixed-point math (Wladimir J. van der Laan)
+- `dab9ca5ff` Add SECURITY.md (Jonas Nick)
+- `ea96adf14` Clarify that a secp256k1_ecdh_hash_function must return 0 or 1 (Tim Ruffing)
+- `a0e817337` doc: document the length requirements of output parameter. (Rusty Russell)
+- `4d14cdbf2` variable signing precompute table (djb)
+- `6e370d486` Docstrings (Marko Bencun)
+- `87b2d7160` Increase robustness against UB in secp256k1_scalar_cadd_bit (roconnor-blockstream)
+- `06ea34ef9` Remove mention of ec_privkey_export because it doesn't exist (Jonas Nick)
+- `bcf9360ed` Remove note about heap allocation in secp256k1_ecmult_odd_multiples_table_storage_var (Jonas Nick)
+- `046f1930b` Make no-float policy explicit (Tim Ruffing)
+- `b81b98936` JNI: fix use sig array (liuyujun)
+- `ddce63353` Avoid calling secp256k1_*_is_zero when secp256k1_*_set_b32 fails. (Gregory Maxwell)
+- `911c810db` Add a descriptive comment for secp256k1_ecmult_const. (Gregory Maxwell)
+- `e9c5af824` secp256k1/src/tests.c:  Properly handle sscanf return value (Mustapha Abiola)
+- `9800a4714` Fix typo (practicalswift)
+- `73fc00228` Fix typo in secp256k1_preallocated.h (Jan Xie)
+- `14d7ac520` Make ./configure string consistent (Tim Ruffing)
+- `6de23a816` Fix a nit in the recovery tests (Elichai Turkel)
+- `2bb1c151d` typo in comment for secp256k1_ec_pubkey_tweak_mul () (philsmd)
+- `8775aed21` scalar_impl.h: fix includes (Marko Bencun)
+- `b1345a2c6` Moved a dereference so the null check will be before the dereferencing (Elichai Turkel)
+- `0a7a55f6e` Fix typo in docs for _context_set_illegal_callback (Tim Ruffing)
+- `49069982f` [secp256k1] Allow to use external default callbacks (Tim Ruffing)
+- `513503326` [secp256k1] Remove a warning in multiset test (Amaury Séchet)
+- `4b0e48bd6` Add ECMH multiset module to libsecp256k1 (Tomas van der Wansem)
+- `787737ffc` [SECP256K1] Fix ability to compile tests without -DVERIFY. (Gregory Maxwell)
+- `078670905` scratch space: use single allocation (Andrew Poelstra)
+- `f249faa83` Enable context creation in preallocated memory (Tim Ruffing)
+- `b4a1d3148` Make WINDOW_G configurable (Tim Ruffing)
+- `7a7e3fc1e` Use trivial algorithm in ecmult_multi if scratch space is small (Jonas Nick)
+- `b4ef9a242` Note intention of timing sidechannel freeness. (Gregory Maxwell)
+- `38e5a1885` configure: Use CFLAGS_FOR_BUILD when checking native compiler (Tim Ruffing)
+- `b31767625` Respect LDFLAGS and #undef STATIC_PRECOMPUTATION if using basic config (DesWurstes)
+- `b3963c12e` Make sure we're not using an uninitialized variable in secp256k1_wnaf_const(...) (practicalswift)
+- `9b262aae3` Pass scalar by reference in secp256k1_wnaf_const() (Tim Ruffing)
+- `d0a8fb83f` Avoid implementation-defined and undefined behavior when dealing with sizes (Tim Ruffing)
+- `cfee5fb47` Guard memcmp in tests against mixed size inputs. (Gregory Maxwell)
+- `5d5cabdca` Use __GNUC_PREREQ for detecting __builtin_expect (Tim Ruffing)
+- `8e4bf0341` Add $(COMMON_LIB) to exhaustive tests to fix ARM asm build (Gregory Maxwell)
+- `b99e73c8c` Switch x86_64 asm to use "i" instead of "n" for immediate values. (Gregory Maxwell)
+- `41026917f` Allow field_10x26_arm.s to compile for ARMv7 architecture (Roman Zeyde)
+- `a37c4b0d9` Clear a copied secret key after negation (Seonpyo Kim)
+- `45285e88c` Use size_t shifts when computing a size_t (Pieter Wuille)
+- `ec8e0c73d` Fix integer overflow in ecmult_multi_var when n is large (Jonas Nick)
+- `f69ba0b35` Add trivial ecmult_multi algorithm which does not require a scratch space (Jonas Nick)
+- `739354368` Make bench_internal obey secp256k1_fe_sqrt's contract wrt aliasing. (Gregory Maxwell)
+- `fab890597` Summarize build options in configure script (Evan Klitzke)
+- `588fa2825` Portability fix for the configure scripts generated (Pierre Pronchery)
+- `b1a92f87b` Correct order of libs returned on pkg-config --libs --static libsecp256k1 call. (Phillip Mienk)
+- `01fa0c8c6` Eliminate scratch memory used when generating contexts (Andrew Poelstra)
+- `7c02862ce` Optimize secp256k1_fe_normalize_weak calls. (Russell O'Connor)
+- `b2e52710e` Assorted minor corrections (Russell O'Connor)
+- `2d3bdf82b` Make constants static: static const secp256k1_ge secp256k1_ge_const_g; static const int CURVE_B; (Russell O'Connor)
+- `fd9b158da` secp256k1_fe_sqrt: Verify that the arguments don't alias. (Russell O'Connor)
+- `850582f1a` Make randomization of a non-signing context a noop (Tim Ruffing)
+- `5ff4d3d06` add static context object which has no capabilities (Andrew Poelstra)
+- `3af502fe8` Fix algorithm selection in bench_ecmult (Jonas Nick)
+- `2ed9a0770` Make use of TAG_PUBKEY constants in secp256k1_eckey_pubkey_parse (Ben Woosley)
+- `13747a767` improvements to random seed in src/tests.c (Don Viszneki)
+- `462e2b0cf` [secp256k1] [ECDH API change] Support custom hash function (Amaury Séchet)
+- `c86a8df67` Update secp256k1 README (Antony Zegers)
+- `27030cd4b` [SECP256K1] Create a different library when building with JNI (Fabien)
+- `9cb5bc507` [SECP256K1] Build java class files out of tree (Fabien)
+- `c15b224b6` [SECP256K1] JNI tests : remove dependency to obsolete DatatypeConverter (Fabien)
+- `96c19b148` [TRIVIAL] Cleanup the JNI test file (Fabien)
+- `97e7b4ee0` [schnorr] Refactor the signature process in reusable component (Amaury Séchet)
+- `954372d1a` [secp256k1] add schnorr sign jni binding (sken)
+- `b7be9d9dc` [secp256k1] refactor nativeECDSABuffer to a more generic name (sken)
+- `de3a385dc` [secp256k1] add schnorr verify jni binding (sken)
+- `539dfda15` [secp256k1] remove unused byte array (sken)
+- `4fd3b91ef` [secp256k1] remove guava dep (sken)
+- `6d955c645` [secp256k1] fix java secp256k1 test (sken)
+- `d10db37f6` Allow for running secp256k1 java build/tests out of tree (Fabien)
+
 
 Credits
 =======
 
 Thanks to everyone who directly contributed to this release:
 
-
 - Andrea Suisani
 - Andrew Stone
-- George Bissias
+- Axel Gembe
+- Cory Fields
 - Dagur Valberg Johannsson
 - Greg-Griffith
-- Justaphf
-- Søren Bredlund Caspersen
-- Peter Tschipper 
+- Peter Tschipper
+- TomZ
 
-We have backported an amount of changes from other projects, namely Bitcoin Core, BCHN and Bitcoin ABC.
+We have backported an amount of changes from other projects, namely Bitcoin Core, BCHN, BCHD, Flowee and Bitcoin ABC.
 
 Following all the indirect contributors whose work has been imported via the above backports:
 
-- Aaron Clauson
-- Akio Nakamura
 - Amaury Séchet
-- Anthony Towns
+- Andrew Poelstra
+- Antony Zegers
 - Ben Woosley
-- Cory Fields
-- Dag Robole
-- Dan Raviv
-- Hennadii Stepanov
-- James Hilliard
+- Calin Culianu
+- Chris Pacia
+- Daniel Edgecumbe
+- Daniel Kraft
+- DesWurstes
+- djb
+- Don Viszneki
+- Elichai Turkel
+- Evan Klitzke
+- Fabien
+- freetrader
+- Gregory Maxwell
+- Jan Xie
 - Jeremy Rubin
-- Kaz Wesley
-- Lenny Maiorani
+- João Barbosa
+- Johnson Lau
+- Jonas Nick
+- Jonas Schnelli
+- Kirill Fomichev
+- liuyujun
 - Luke Dashjr
-- Marius Kjærstad
-- Mark Lundeberg
+- MarcoFalke
+- Marko Bencun
+- Martin Ankerl
 - Matt Corallo
-- Peter Tschipper
+- Mustapha Abiola
+- Phillip Mienk
+- philsmd
+- Pierre Pronchery
 - Pieter Wuille
 - practicalswift
+- roconnor-blockstream
+- Roman Zeyde
+- Russell O'Connor
+- Russell Yanofsky
+- Rusty Russell
+- Seonpyo Kim
+- sken
+- Thomas Snider
+- Tim Ruffing
 - tobiasruck
+- Tomas van der Wansem
 - Wladimir J. van der Laan
+- Yuri Zhykin
 
