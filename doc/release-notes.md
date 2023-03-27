@@ -1,7 +1,7 @@
-Release Notes for Nexa 1.1.0
+Release Notes for Nexa 1.2.0
 ======================================================
 
-Nexa version 1.1.0 is now available from:
+Nexa version 1.2.0 is now available from:
 
   <https://gitlab.com/nexa/nexa/-/releases>
 
@@ -17,80 +17,76 @@ This is minor release of Nexa, for more information about Nexa see:
 Upgrading
 ---------
 
-Main changes in 1.1.0
+Main changes in 1.2.0
 -----------------------
 
 This is list of the main changes that have been merged in this release:
 
-- Greatly improve locking for a lot of RPC calls
-- Drop OpenSSL as source of randomness
-- Improve handling of priority network messages
-- Fix a rare bug that won't let you broadcast wallet transactions
-- Increase efficiency on node shutdown
-- Update nexad docker files
-- Fix retrieval of transaction by txidem
-- Code clean ups and improvements all over the codebase
-- Rostrum 8.0
-
+- add instant transactions in Qt wallet
+- new rpc command to dump utxo data on a csv file
+- fix libnexa.dylib for osx
+- fix rare bug happening during IBD
+- various improvements and fixes to libnexakotlin
+- add support for DSproof to p2pkt
+- enable UPnP by default in Qt client
+- enable getrawtransaction to retrieve transaction by outpoint (if txindex=1)
 
 Commit details
 --------------
 
-- `e2f15c2de` Bump nexa version to 1.1.0 (Andrea Suisani)
-- `4ff1e6f72` Fix for wallet bug: txns sometimes not getting relayed (Peter Tschipper)
-- `954b48fef` Reduce the scope of the tx admission pause when we process a block (Peter Tschipper)
-- `c4e309a06` Protect inbound fClients from getting disconnected (Peter Tschipper)
-- `d6e2caed3` Improve shutdown performance when many peers connected (Peter Tschipper)
-- `5198478f4` Take out NetMsgType::BLOCK from IsPriority() (ptschip)
-- `485c6f6b0` Remove cs_main lock in getblockstats (Peter Tschipper)
-- `aec1b8891` Remove the copy of vNodes in CleanupDisonnctedNodes() (ptschip)
-- `394193f5c` Remove cs_main lock for getblockchaininfo (Peter Tschipper)
-- `61a0fc701` Add new testblocks to test_nexa.cpp and re-enable some bloom tests. (Peter Tschipper)
-- `93b815540` Use a dedicated lock for nLastBlockSize and nLastBlockTx (ptschip)
-- `70f65d1c7` add libgmp to the dependencies document (Andrew Stone)
-- `642e4a8eb` move connection related expedited stuff into the connection manager (where other expedited connection stuff already exists) (Andrew Stone)
-- `862db6564` test: Fetch & run electrum tests from rostrum repo (Dagur Valberg Johannsson)
-- `0142af380` Update docker files to work with nexa (Andrea Suisani)
-- `17e04802c` fix 2 rare core dumps; first an unlikely race condition in chainActive access, second an elusive crash when repeatedly accessing the args dictionary (Andrew Stone)
-- `51561851b` Fix issue with signing and verifying messages, with templated addresses, through the QT interface. (Peter Tschipper)
-- `8bb64e4bc` show status and whether the header/block is on the main chain.  fix small issue in the LINKED transition from no tx to an actual flag (Andrew Stone)
-- `694aab165` Store transactions as CDataStream objects in mapRelay (Peter Tschipper)
-- `dd90e6127` Comment out a noisy debug message in the QT debug ban list (ptschip)
-- `54edbb3a7` fix the loading of the blockindex (Peter Tschipper)
-- `d3667e5e7` Remove cs_main lock from the peertablemodel when getting node stats (Peter Tschipper)
-- `a2d48fb71` Fix txindex when doing lookups by idem (Peter Tschipper)
-- `0a494f94e` Don't add `fee` filed to transaction json in case of coinbase transaction (Andrea Suisani)
-- `6e002ad23` Change the default blockfile size from 2GB to 128MB (Peter Tschipper)
-- `d64df3d37` Reduce the default max outbound connections from 16 to 8 (Peter Tschipper)
-- `b0c1ef4b6` Remove old unused code for graphene and thinblocks (ptschip)
-- `955a20133` Make further attempts at removing noderefs from the priority queues (ptschip)
-- `e06d54c8b` Port Bitcoin Core random number seeding to Nexa (partial port of Core PR #17265 and following changes).
-- `56ec5ef12` Make rpc-tests properly execute electrum tests when explicitly list at command line (Andrea Suisani)
-- `690b9145e` Properly compute coinbase reward after each halving (Andrea Suisani)
-- `e7977d474` Fix reporting for number of transactions in the wallet (Peter Tschipper)
-- `cfc0a5ff6` Only check if data is sorted in debug mode (ptschip)
-- `b218a138d` Turn block file size into a chainparam (Peter Tschipper)
-- `7e3ea4376` Modify blockchain.py qa test to take into account the new coinsupply field (Andrea Suisani)
-- `b276a8454` Replace cs_main lock with cs_chainLock when processing GETHEADERS p2p request (Peter Tschipper)
-- `dae6bac2d` Use GetCoinsMinted() to provide value for coinsupply field (Andrea Suisani)
-- `6c41c1a05` Add GetCoinsMinted() (Andrea Suisani)
-- `dc277b2b3` add total coinsupply to getblockchaininfo (rpc) (Proteus)
-- `7fecbb768` [build] Fix libboost and libevent detection / CPPFLAGS on native macos (Andrea Suisani)
-- `a0d5d3d58` getnetworkhashps should estimate network hashrate on a 20 hrs interval (Andrea Suisani)
-- `d551c4fed` fix small issue in cashlib group encoding (Andrew Stone)
-- `debaec360` Allow fetching blocks outside active chain via RPC (Dagur Valberg Johannsson)
-- `c991b8d42` fix ProcessOrphans core dump (ptschip)
-- `129c91c88` remove extern for non-existent tweak (ptschip)
-- `eaa3e0801` Add a python tests for long chains and long chains of orphans (Peter Tschipper)
-- `992750e0f` qa: Add first set of electrum token tests (Dagur Valberg Johannsson)
-- `1f5567b1a` Simplify GuessVerificationProgress() so that does not relay on manually updating checkpoint data (Peter Tschipper)
-- `7334322ea` Fix block sync when we launch against an older block store (Peter Tschipper)
-- `1b66d4b0a` Fix an occasional core dump on shutdown (ptschip)
-- `a7b65b3b0` Prevent nullptr dereference in various rpc's (Peter Tschipper)
-- `6a35020e9` Remove nChainTx as a flag for whether the block is linked to the chain.  Use IsLinked() instead (Peter Tschipper)
-- `b7d597127` Update help text for set() tweaks (ptschip)
-- `ba2cd9aab` Reapply !117  (electrum: Check if token outputs are in history) (Andrea Suisani)
-- `0aca07b2a` If the txn has exceeded the limits for inputs/ouputs then give error (Peter Tschipper)
+- `3bbadb230` Fix QT wallet balance bug for instant transactions (Peter TSchipper)
+- `81c3e854b` [rpc] add dumputxoset command (Andrea Suisani)
+- `713440521` Instant Transactions (Peter Tschipper)
+- `a78225a98` Fix macOS M1 build & libnexa (Andrey Moiseev)
+- `dc4ba7c84` Warn mainnet users if their wallets are unnecrypted (Peter Tschipper)
+- `08b065f70` Add a few timing points and log printts to txindex.py and grouptokens.py (Peter TSchipper)
+- `3662c5611` CI: Upload macOS build artifacts (Andrey Moiseev)
+- `5a604b2c3` Update formatting tools to use clang-format ver 15 (Andrea Suisani)
+- `b9aa8ba1a` Fix for rare sync bug (Peter Tschipper)
+- `70e535456` Cleanup and simplify CommitTransaction() (Peter Tschipper)
+- `06940b08c` expand txindex state parameter in getinfo rpc to return 'trailing' if the txindex is not caught up to the tip height specified in getinfo (Andrew Stone)
+- `93e530fc8` port libnexakotlin header verification native function to cashlib temporarily during the parallel existence (Andrew Stone)
+- `c93236bf7` Fix gitian bianries compilation (Andrea Suisani)
+- `402d7cb58` When resetting maxConnections lower use a graceful disconnect (Peter Tschipper)
+- `5c1742e34` allow p2pkt in dsproofs (Peter Tschipper)
+- `3c548a2ae` Only allow 16 inbound connections when doing IBD (Peter Tschipper)
+- `3defc4148` Fix an assorted collection of warnings spotted by clang (Andrea Suisani)
+- `eea6dd70a` Hide maxReorgDepth which is in the list of command line options (Peter Tschipper)
+- `6967ed9a2` The next time QT launces set UPnP to be "ON" (Peter Tschipper)
+- `603cb9ccb` Fix spurious failures in mining_adaptive_blocksize.py (Peter TSchipper)
+- `9cee5c812` Prevent the msg threads from spinning when network traffic is light (Peter Tschipper)
+- `159f4664b` Update the README_windows.txt which goes with each release (Peter TSchipper)
+- `838506d3f` Increase the default transaction fees for the wallet (Peter Tschipper)
+- `fe9b33f53` Only allow a max of 256 inputs to be selected from coincontrol (Peter Tschipper)
+- `524f0e2e0` Add rostrum and src/rostrum to .gitignore (Peter TSchipper)
+- `576a3c450` Add text to getrawtransaction help text which shows we can search by outpoint (Peter TSchipper)
+- `70135eaf6` enable getrawtransaction to access transactions by created outpoints (Andrew Stone)
+- `a964510d4` Update gettxout usage text to reflect that it works with txidem not txid (Andrea Suisani)
+- `3e6cd0b8b` Remove fOnlyConfirmed in the wallet (Peter Tschipper)
+- `46821fb7b` Instead of returning Error , return ACTION REQUIRED (Peter TSchipper)
+- `d85302b41` Only resend the wallet transaction once. (Peter TSchipper)
+- `d4e1244fd` Add extra text to error message when creating a new transaction (Peter TSchipper)
+- `eda973e07` Remove 2 references to P2WPKH (Andrea Suisani)
+- `de132d647` Set the fee coin amount needed correctly when looking for a fee coin (Peter TSchipper)
+- `efb75a99e` add header count to getinfo (Griffith)
+- `5f93fa411` Further docker related enhancements (Andrea Suisani)
+- `80f7e2538` move the already-used check into the filtercoins selector (Andrew Stone)
+- `86f496f8f` When adding extra fees for a token make sure to check for duplicates (ptschip)
+- `4fd548797` Remove the MAX_FEELER_CONNECTIONS variable (ptschip)
+- `7c1e41890` Add falcon to Makefile.am (ptschip)
+- `214fbe9fa` Add falcon512 files and folder (Peter Tschipper)
+- `4703d8e91` Change GetArg(-dbcache,0) to dbcacheTweak.Value() (Peter Tschipper)
+- `38bc0f4a5` Fix rare mempool_tests.cpp one off error (Peter Tschipper)
+- `91171f14f` If net.maxConnections is reduced then drop connections right away (Peter Tschipper)
+- `abcc88df7` Add lock on the corral when we return the corral region (ptschip)
+- `9fc5ee3ef` ci: Run the rostrum tests that match release (Dagur Valberg Johannsson)
+- `32f9051ba` Fix output of "token info" showing ticker and name reversed (Peter Tschipper)
+- `3b4d8c54a` make the QT wallet pickup the wallet.payTxFee tweak (Peter Tschipper)
+- `a569a4d5e` Fix some remaining txindex.py timing issues (ptschip)
+- `f53edd003` Update rostrum to v8.0.1 tag (Andrea Suisani)
+- `141215f92` Fix electrum.{port,ws.port} default values in the helper text (Andrea Suisani)
+- `34888422a` Fix a comment in GetASERTAnchorBlock() (Andrea Suisani)
+- `02b9345ac` Fix documentation to build gitian binaries (Andrea Suisani)
 
 Credits
 =======
@@ -99,17 +95,8 @@ Thanks to everyone who directly contributed to this release:
 
 - Andrea Suisani
 - Andrew Stone
+- Andrey Moiseev
 - Dagur Valberg Johannsson
+- Griffith
 - Peter Tschipper
-- Proteus
-
-We have backported a set changes from Bitcoin Core.
-
-Following all the indirect contributors whose work has been imported via the above backports:
-
-- fanquake
-- Pieter Wuille
-- MacroFake
-- pasta
-- Wladimir J. van der Laan
 
