@@ -1,7 +1,7 @@
-Release Notes for Nexa 1.3.0.1
+Release Notes for Nexa 1.3.0.2
 ======================================================
 
-Nexa version 1.3.0.1 is now available from:
+Nexa version 1.3.0.2 is now available from:
 
   <https://gitlab.com/nexa/nexa/-/releases>
 
@@ -14,28 +14,31 @@ This is minor release of Nexa, for more information about Nexa see:
 - https://nexa.org
 - https://spec.nexa.org
 
-Main changes in 1.3.0.1
+Main changes in 1.3.0.2
 -----------------------
 
 This is list of the main changes that have been merged in this release:
 
-- restructure rpc `consolidate` code to increase performance in case of very big wallet UTXOs set
+- improve the performance of `getbalance` and `listunspent` rpc calls for huge wallet
+- add possibility to specify the destination address for the `consolidate` rpc command
 - minor bug fixes
 
 Commit details
 --------------
 
-- `e045b5435` Bump nexa version to 1.3.0.1 (Andrea Suisani)
-- `af3736037` Add various assert lock helds where still needed (Peter Tschipper)
-- `7e3b5be53` Remove complex trim functionality when flushing the coins cache (Peter Tschipper)
-- `34261733b` Return an appropriate warning when wallet is unlocked and we try to run consolidate() (Peter Tschipper)
-- `a8fd831ec` Fix compile warning in gettxpoolentry() (Peter TSchipper)
-- `1d97feb54` Refactor cashlib (Griffith)
-- `a03d7d874` Fix gettxmpoolentry by adding WRITELOCK (Peter Tschipper)
-- `1c99bace0` Do not assign PreferencesRole to the Unlimited dialog widget (Andrea Suisani)
-- `885a76f83` Replace Q_FOREACH where PAIRTYPE is used (Dagur Valberg Johannsson)
-- `f04d8ddd3` Add a gitian stage to the CI (Andrea Suisani)
-- `01aee411e` add missing disable-shared to static build command, needed for libgmp (Griffith)
+- `a1a68a2b0` Improve the performance of listunspent() and getbalance() (Peter Tschipper)
+- `6d759d6da` Add 2 optional parameters to consolidate RPC command (Andrea Suisani)
+- `794bae49f` fix include issue and add better error reporting in cashlib (Andrew Stone)
+- `a8a622558` Increase the package failure params when mining blocks (Peter Tschipper)
+- `748368d6d` allow compiling with bdb 4.8 when using --with-incompatible-bdb (Griffith)
+- `b23192578` Remove unused uint256 from COutPut (Peter TSchipper)
+- `020420c5b` Remove the deprecated minTxFee and fallbackFee tweaks (Peter Tschipper)
+- `a120e9874` #include <deque> in adaptive blocksize header (Jørgen Svennevik Notland)
+- `98f61686f` Fix bug in loading of txpool (Peter Tschipper)
+- `6f6519d2b` Only sort the coins when the wallet is small (Peter Tschipper)
+- `138186dc3` change lock type to proper writelock for mempool.isSpent (Griffith)
+- `3978dd07f` AssertWriteLock now checks if the current thread has the exclusive lock (Griffith)
+- `e35d7fe4e` Fix spurious failures in mining_adapative_blocksize.py (Peter TSchipper)
 
 Credits
 -------
@@ -43,6 +46,7 @@ Credits
 Thanks to everyone who directly contributed to this release:
 
 - Andrea Suisani
-- Dagur Valberg Johannsson
+- Andrew Stone
 - Griffith
+- Jørgen Svennevik Notland
 - Peter Tschipper
