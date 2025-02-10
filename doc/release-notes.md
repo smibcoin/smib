@@ -1,7 +1,7 @@
-Release Notes for Nexa 1.4.1.0
+Release Notes for Nexa 2.0.0.0
 ======================================================
 
-Nexa version 1.4.1.0  is now available from:
+Nexa version 2.0.0.0  is now available from:
 
   <https://gitlab.com/nexa/nexa/-/releases>
 
@@ -9,36 +9,99 @@ Please report bugs using the issue tracker at gitlab:
 
   <https://gitlab.com/nexa/nexa/-/issues>
 
-This is a major Nexa release, for more information about Nexa see:
+This is a major release of the Nexa full node and it implements a network upgrade that will activate on March 31th, 2025, for more information see:
 
+- [/doc/fork1.md](/doc/fork1.md)
+- https://spec.nexa.org/
 - https://nexa.org
-- https://spec.nexa.org
 
-Main changes in 1.4.1.0
+THIS IS A MANDATORY RELEASE THAT MUST BE DEPLOYED BEFORE MAR 31, 2025.
+
+Main changes in 2.0.0.0
 -----------------------
 
 This is list of the main changes that have been merged in this release:
 
-- Set protocol upgrade activation on March 15th 2025
-- Implement script machine registers: OP_STORE ,  OP_LOAD (/doc/script_registers.md)
-- OP_PARSE (/doc/op_parse.md)
-- Add extended introspection opcodes: OP_INPUTTYPE, OP_OUTPUTTYPE, OP_INPUTVALUE (/doc/fork1.md)
-- Implement negative indexes for OP_ROLL/OP_PICK (/doc/negativeRollAndPick.md)
-- Read-only inputs (/doc/read-only-inputs.md)
-- Script Machine limits changed (/doc/nexa-script-machine.md).
+- Rostrum 11.0, see [release notes](https://gitlab.com/nexa/rostrum/-/blob/master/RELEASE-NOTES.md?ref_type=heads#1100-2-feb-2025)
+- OP_MERKLEROOT and merkleproof computation [/doc/op_merkleroot.md](/doc/op_merkleroot.md)
+- expand handling of bignums in nexascript to OP_IF, OP_NOTIF, OP_VERIFY,...
+- OP_JUMP, aka script loops, see: https://spec.nexa.org/script/op-codes/op_jump/
+- Reduce dependency on libboost
+- Add white paper tex source file to `doc` folderi [/doc/nexa_whitepaper/main.tex](/doc/nexa_whitepaper/main.tex)
+- Set protocol upgrade activation on March 31th 2025 (12:00 UTC), (March 12th for testnet)
+- Implement script machine registers: OP_STORE, OP_LOAD (https://spec.nexa.org/script/script-registers/)
+- OP_PARSE (https://spec.nexa.org/script/op-codes/op_parse/)
+- Add extended introspection opcodes: OP_INPUTTYPE, OP_OUTPUTTYPE, OP_INPUTVALUE [/doc/fork1.md](/doc/fork1.md)
+- Implement negative indexes for OP_ROLL/OP_PICK (https://spec.nexa.org/script/negative_op_roll_op_pick/)
+- Read-only inputs [/doc/read-only-inputs.md](/doc/read-only-inputs.md)
+- Script Machine limits changed [/doc/nexa-script-machine.md](/doc/nexa-script-machine.md).
 - Legacy (non-script template) outputs formats are tightly constrained
 - Add support for architectures (eg RISC-V) and OS (Alpine)
-- Massively code performance improvemienets for the mempool (tx acceptance, tx removal)
-- Upgrade rostrum to version 10.1.0
+- Massively code performance improvements for the mempool (tx acceptance, tx removal)
 - Improve start up time (massively improve loading of the block index)
 - Various improvements to the request manager
 - Significant improvements to threads locking
 - New RPC documentation (https://doc.rpc.nexa.org/)
 - P2P request/response message to provide a list of headers that form an ancestor path between 2 block heights
+- Increase the minimum adaptive block size to 2MB
 
 Commit details
 --------------
 
+- `9fac799e6` move docs for new/upgraded opcodes to the spec repo (Griffith)
+- `45d416a8e` Add script/merkleproof.h to src/Makefile.am (Andrea Suisani)
+- `02d635b14` Fix rostrum 11.1.0 gitian build (Andrea Suisani)
+- `05d651e2c` Use the latest stable version of python to run rostrum functional test (Andrea Suisani)
+- `246fb5da7` Pin rostrum electrum server to version 11.0.0 (Andrea Suisani)
+- `cae38aee8` restore some BUILD_ONLY_LIBNEXA (Andrew Stone)
+- `ee3c31730` fix bignum fakeouts, update deps (Andrew Stone)
+- `646ee0032` libnexa fixes include merkleproof file add BUILD_ONLY_LIBNEXA to light build to get std not boost (Andrew Stone)
+- `268d3212f` Update forktime to March 31, 12PM GMT (Peter Tschipper)
+- `6ac53de13` Bump version to 2.0.0.0 (Andrea Suisani)
+- `2204f1f13` add capd SetPowTargetHarderThanPriority to libnexa (Griffith)
+- `1f87526fa` remove white space preceding identifier in a operator declaration (deprecated) (Griffith)
+- `682dbbe7e` Monitoring port based on network (Dagur Valberg Johannsson)
+- `ec7df1214` [Backport] build: suppress array-bounds errors in libxkbcommon (Griffith)
+- `099967c91` Periodic update of rpc command interface documentation (Andrea Suisani)
+- `f52dde6be` document merkleproof's updateIndex function (Andrew Stone)
+- `6bce85d6f` address MR review issues (Andrew Stone)
+- `672aacb15` Remove rsm (Griffith)
+- `6f2986bfd` add REQ indicators to the docs and note their corresponding tests (Andrew Stone)
+- `e3c98bc66` add merkleproof computation and op_merkleroot (Andrew Stone)
+- `f53f2ef0d` update build instructions for boost on mingw (Peter Tschipper)
+- `cd49e415d` update xcb_proto to version 1.15.1 (Griffith)
+- `84a3c393f` Add a salt to the rolling faster filter. (Peter Tschipper)
+- `6ac9a7928` add options to only build libnexa in configure, depends, and gitian (Griffith)
+- `ec6738484` include cpuid_compat.h for all architectures that need GetCPUID() (Griffith)
+- `db5979529` expand handling of bignums in nexascript to OP_IF, OP_NOTIF, OP_VERIFY,... (Andrew Stone)
+- `71b4b43f3` Fix display issues for the 'token info" rpc (Peter Tschipper)
+- `1cb23723d` [depends] Change the way we set boost version (Andrea Suisani)
+- `e41da4a03` remove unused code for tracking sigops (Peter Tschipper)
+- `54a0b040c` Allow getdata to use a 64 bit inventory hash rather than 256 (Peter Tschipper)
+- `3448dc270` OP_JUMP spec, implementation, and tests (Andrew Stone)
+- `5a92cc597` Fix bug in "token info" and "token balance" (Peter Tschipper)
+- `f74209aa1` Update boot 1.86.0 fetch URL (Andrea Suisani)
+- `65d6be3b5` bump min rev for the SSL comparison test down to 3.0.2 (Andrew Stone)
+- `f454b727e` Fast Block Template (Peter Tschipper)
+- `1f33679d8` use a global var for fRequireStandardTx to avoid many GetBoolArg calls (Griffith)
+- `c36b6e281` [no code] Cleanup some building documentation and other minor historical text (Griffith)
+- `796b36be5` Fix pow calls and cleanup some header includes (Griffith)
+- `89acbf582` properly use the results of TrimString() (Griffith)
+- `1093abb8e` [deps] fix miniupnp url (vgrunner)
+- `eb2ba9c08` small util.h refactor to reduce scope of boost (Griffith)
+- `faa043f0c` Replace boost trim with trimstring (Griffith)
+- `b92e4ebce` replace boost::noncopyable with standard way to make class noncopyable (Griffith)
+- `044086e04` replace boost::static_visitor with std::variant (Griffith)
+- `08b57da45` remove boost filesystem (Griffith)
+- `3d6e6b1f5` skip openssl wallet decrypt test if version 3.0.13 or greater (Griffith)
+- `bcd26c43f` At the beginning of ProcessMessages we check for getdata requests (Peter Tschipper)
+- `20de4daee` add required file to libnexalight build (Andrew Stone)
+- `988c817a5` [ci][build] Add missing artifact to gitian build CI task (Andrea Suisani)
+- `f16f63646` Remove WasClearAtEntry() (Peter Tschipper)
+- `b6ed8f26b` fix cut/paste mistake, not using nonce fix schnorr nonce and version API issues (Andrew Stone)
+- `26baf2213` add whitepaper .tex file (Andrew Stone)
+- `1b73334d9` Fix issue in txadmission where we pull coins into the view (Peter Tschipper)
+- `2e15bd5c0` Add release notes for version 1.4.1.0 (Andrea Suisani)
 - `ba9cf737d` Bump nexad version to 1.4.1.0 (Andrea Suisani)
 - `68479f2b2` Fix script_tests.cpp compile warning (Peter Tschipper)
 - `b276c374a` Tidy up -txindex startup (Peter Tschipper)
@@ -50,7 +113,7 @@ Commit details
 - `4eed6f598` [build] Add support for RISC-V architectures (Andrea Suisani)
 - `0f182ae92` Remove section in the FD_SET selection where we skip sending (Peter Tschipper)
 - `187222c71` Instant transactions needs to filter out readonly input chains. (Peter Tschipper)
-- `c16fe6875` Implement script machine registers (Griffith)
+- `c16fe6875` [2.0.0.0] Implement script machine registers (Griffith)
 - `90435e827` Replace 3 indices in the mempool with unsorted ones (Peter Tschipper)
 - `5c5de1d60` Make sure we don't increment and iterator before processing the inventory (Peter Tschipper)
 - `eb776a0dd` add extended introspection opcodes: OP_INPUTTYPE, OP_OUTPUTTYPE, OP_INPUTVALUE (Andrew Stone)
@@ -59,7 +122,7 @@ Commit details
 - `7f87ac3ee` Initial sync was not starting when -reindex was also set (Peter Tschipper)
 - `f4f9a6e4a` Add missing WRITELOCK on setBlockIndexCandidates (Peter Tschipper)
 - `d8c59b630` properly parse hex strings and int strings in token subgroup rpc (Griffith)
-- `5d0604d91` Bypass intitiaizing the chain in threadimport if we're doing a sync (Peter Tschipper)
+- `5d0604d91` Bypass initializing the chain in thread import if we're doing a sync (Peter Tschipper)
 - `ddb7a4186` Properly account for Credits when parsing token transactions (Peter Tschipper)
 - `dfdd35141` update readme (vgrunner)
 - `9808c068b` add documentation to build on alpine (vgrunner)
@@ -83,22 +146,23 @@ Commit details
 - `feccfa95f` Update the dependecies.md file for boost versions (Peter Tschipper)
 - `335dc16f0` Bump minimum boost library to 1.68.0 (Peter Tschipper)
 - `add265bf7` Revert to boost locking (Peter Tschipper)
-- `ee7bdaec5` Read only inputs (Griffith)
+- `ee7bdaec5` [2.0.0.0] Read only inputs (Griffith)
 - `eec8a04ad` Pin rostrum electrum server to v10.1.0 (Andrea Suisani)
 - `a5494301c` View NFT's using the qt wallet by accessing explorer.nexa.org (Peter Tschipper)
 - `38a2c3b44` Make it possible to build rpc documentation via mkdocs (Andrea Suisani)
 - `0fec0e4c9` Init the genesis before loading the block index. (Peter Tschipper)
+- `785b3fa57` Bump version to 2.0.0 and mark the code base as in development (Andrea Suisani)
 - `ebe2538f1` Add man pages generator to the nexad repository (Andrea Suisani)
 - `07244ffa4` Add documentation for nexad rpc commands (Andrea Suisani)
-- `2282127c9` Aquire network connections much faster (Peter Tschipper)
+- `2282127c9` Acquire network connections much faster (Peter Tschipper)
 - `37d5078f6` Massively improve loading of the block index (Peter Tschipper)
-- `ce218d9b0` Change where we set the the token sync flag (Peter Tschipper)
+- `ce218d9b0` Change where we set the token sync flag (Peter Tschipper)
 - `e683caf7a` [build] Update rust package version in the depends tree (Andrea Suisani)
 - `089ef05c8` Add disable wallet ci test (Griffith)
 - `b6451555a` [libnexa only] Add additional helper functions around schnorr signatures (Andrew Stone)
 - `a9809c541` Reduce the amount of time spent in abs tests (Peter Tschipper)
 - `7fa04d2e6` [fixes blockchain.py spurios failures] fix deep chain reorg issue (Peter Tschipper)
-- `59a4911fa` implement negative indexes for OP_ROLL and OP_PICK (Griffith)
+- `59a4911fa` [2.0.0.0] implement negative indexes for OP_ROLL and OP_PICK (Griffith)
 - `4a8a9011f` Remove annoying second progess pcnt lablel in modaloverlay (Peter Tschipper)
 - `78945a246` add privkey to pubkey benchmark (EC generator) (Andrew Stone)
 - `3c4e37215` Fix spurious failures in blockchain.py (Peter Tschipper)
@@ -184,6 +248,7 @@ Commit details
 - `f534cb747` In util.py, waitFor() was not calling the function within the try/catch block (Peter TSchipper)
 - `062346559` Add a few sync_blocks() to grouptokens.py (Peter TSchipper)
 - `2a1cef11d` Add more details to logging in case of failure during wallet recovery procedure (Andrea Suisani)
+- `b95a6fbdd` remove csMsgSerializer (Peter Tschipper)
 - `881eb44a4` Create a lock and swap container for reducing lock contention (Peter Tschipper)
 - `e3ad71995` clean up header path test.  make a long test option for manual testing (Andrew Stone)
 - `481e5392a` fix definition of header path (Andrew Stone)
@@ -223,10 +288,10 @@ Thanks to everyone who directly contributed to this release:
 - Andrea Suisani
 - Andrew Kallmeyer
 - Andrew Stone
+- Dagur Valberg Johannsson
 - Dolaned
 - Griffith
 - Jørgen Svennevik Notland
 - Peter Tschipper
 - Proteus
 - vgrunner
-
