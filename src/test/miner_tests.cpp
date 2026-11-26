@@ -599,6 +599,8 @@ void PerformanceTest_PackageSelection(const CChainParams &chainparams,
 // NOTE: These tests rely on CreateNewBlock doing its own self-validation!
 BOOST_AUTO_TEST_CASE(CreateNewBlock_validity)
 {
+    NexaPreFork1Scope preFork1; // SMIB: this test builds blocks with pre-Fork1 outputs (P2PK, OP_1, OP_2)
+
     xvalTweak.Set(true);
     enforceMinTxSize.Set(false);
 

@@ -11,10 +11,15 @@ f = s.makefile("rw")
 def send(o):
     f.write(json.dumps(o) + "\n"); f.flush()
 
+last_job = None
+
 def recv_until(pred, limit=20):
+    global last_job
     for _ in range(limit):
         m = json.loads(f.readline())
         print("<-", m)
+        if m.get("method") == "mining.notify":  # the bridge may send a job before answering authorize
+            last_job = m["params"]
         if pred(m):
             return m
     raise SystemExit("did not get expected message")
@@ -24,7 +29,7 @@ sub = recv_until(lambda m: m.get("id") == 1)
 extranonce = sub["result"][1]
 send({"id": 2, "method": "mining.authorize", "params": ["smibtest:test.worker", "x"]})
 recv_until(lambda m: m.get("id") == 2)
-job = recv_until(lambda m: m.get("method") == "mining.notify")["params"]
+job = last_job or recv_until(lambda m: m.get("method") == "mining.notify")["params"]
 nonce = extranonce + "00" * 8          # 16 bytes, almost certainly not a valid PoW
 send({"id": 3, "method": "mining.submit", "params": ["smibtest:test.worker", job[0], nonce, job[3]]})
 r = recv_until(lambda m: m.get("id") == 3)

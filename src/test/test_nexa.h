@@ -72,6 +72,18 @@ struct TestingSetup : public BasicTestingSetup
     ~TestingSetup();
 };
 
+/** SMIB: SMIB activates Fork1 from the start (fork1Height = 0), but some Nexa tests build blocks with
+ * pre-Fork1 outputs (P2PK, OP_1...) on the default (SMIB mainnet) params. Declare this at the top of such a
+ * test to give the selected chain Nexa mainnet's Fork1 height for the test's duration; the destructor
+ * restores SMIB's value even if the test throws.
+ */
+struct NexaPreFork1Scope
+{
+    uint64_t saved;
+    NexaPreFork1Scope();
+    ~NexaPreFork1Scope();
+};
+
 class CBlock;
 struct CMutableTransaction;
 class CScript;

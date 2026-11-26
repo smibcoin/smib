@@ -33,6 +33,8 @@ BOOST_FIXTURE_TEST_SUITE(blockindex_tests, TestingSetup)
 // directly from the database.
 BOOST_AUTO_TEST_CASE(header_handling)
 {
+    NexaPreFork1Scope preFork1; // SMIB: this test mines blocks paying a P2PK (pre-Fork1) output
+
     // Setup index
     const CChainParams &chainparams = Params(CBaseChainParams::REGTEST);
     {

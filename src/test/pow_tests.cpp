@@ -756,7 +756,11 @@ BOOST_AUTO_TEST_CASE(get_next_harder_compact_bits_test)
 BOOST_AUTO_TEST_CASE(asert_fork_from_old_block_reaches_pow_limit)
 {
     SelectParams(CBaseChainParams::NEXA);
-    const Consensus::Params &params = Params().GetConsensus();
+    // SMIB: this tests Nexa's genesis-anchored ASERT with a 2022 chain, so switch off SMIB's launch anchor
+    // (with it, blocks before the launch time are exponentially harder by design).
+    Consensus::Params params = Params().GetConsensus();
+    params.asertAnchorTime = 0;
+    params.asertAnchorBits = 0;
     const uint32_t powLimitBits = UintToArith256(params.powLimit).GetCompact();
     CBlockHeader blkHeaderDummy;
 

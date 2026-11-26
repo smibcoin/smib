@@ -272,7 +272,8 @@ static void MutateTxAddOutAddr(CMutableTransaction &tx, const string &strInput)
         throw runtime_error("TX output missing or too many separators");
     if (vStrInputParts.size() == 3)
     {
-        if (vStrInputParts[1] != "nexatest" && vStrInputParts[1] != "nexa" && vStrInputParts[1] != "nexareg")
+        // SMIB (Nexa: "nexatest", "nexa", "nexareg")
+        if (vStrInputParts[1] != "smibtest" && vStrInputParts[1] != "smib" && vStrInputParts[1] != "smibreg")
         {
             throw runtime_error(tfm::format("TX output unknown destination address type %s.", vStrInputParts[1]));
         }

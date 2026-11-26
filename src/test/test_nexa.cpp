@@ -44,6 +44,13 @@ FalseScriptImportedState fsis;
 
 extern void noui_connect();
 
+// SMIB: see NexaPreFork1Scope in test_nexa.h. 766083 is Nexa mainnet's Fork1 activation height.
+NexaPreFork1Scope::NexaPreFork1Scope() : saved(ModifiableParams().GetModifiableConsensus().fork1Height)
+{
+    ModifiableParams().GetModifiableConsensus().fork1Height = 766083;
+}
+NexaPreFork1Scope::~NexaPreFork1Scope() { ModifiableParams().GetModifiableConsensus().fork1Height = saved; }
+
 extern CTweak<uint32_t> limitFreeRelay;
 extern uint64_t nMaxSendBufferSize;
 

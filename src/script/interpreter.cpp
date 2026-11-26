@@ -3213,7 +3213,9 @@ bool VerifyScript(const CScript &scriptSig,
     else
     {
         // P2SH disabled on nexa mainnet.  Left on in regtest, testnet to maintain tests.
-        if (Params().NetworkIDString() == "nexa")
+        // SMIB: compare with the mainnet id constant ("smib"). Nexa compared with the literal "nexa", which
+        // never matches on SMIB and so would have left P2SH enabled on SMIB mainnet.
+        if (Params().NetworkIDString() == CBaseChainParams::NEXA)
             flags &= ~SCRIPT_VERIFY_P2SH;
         // Verify a "legacy"-mode script
         return VerifySatoScript(scriptSig, scriptPubKey, flags, maxSatoScriptOps, sis, serror, tracker);
