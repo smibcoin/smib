@@ -43,6 +43,7 @@ import nexapow  # noqa: E402
 log = logging.getLogger("pool")
 
 JOBS_PER_TIP = 16  # jobs kept valid for the current chain tip (new transactions make new jobs)
+VARDIFF_MIN_SHARES = 8  # shares needed before vardiff judges a miner's rate (unless 4 retarget periods pass)
 
 
 def bits_to_difficulty(bits):
@@ -284,15 +285,20 @@ class Client:
             self.prev_diff = None  # shares from here on are for the current difficulty
 
     def vardiff(self):
-        """Every --retarget seconds, scale share difficulty toward one share per --share-interval seconds."""
+        """Scale share difficulty toward one share per --share-interval seconds.
+
+        Share counts are noisy (Poisson), and every change makes the miner restart its work, so: judge
+        only after at least VARDIFF_MIN_SHARES shares or 4 retarget periods, change only when the rate
+        is more than 2x off, and by at most 2x per step. (The first Matchbox test with a 30 s window
+        and 4x steps swung 2.5 -> 1.67 -> 0.56 -> 2.22 -> 0.74 in two minutes.)"""
         a = self.pool.args
         elapsed = time.time() - self.window_start
-        if elapsed < a.retarget:
+        if elapsed < a.retarget or (self.window_shares < VARDIFF_MIN_SHARES and elapsed < 4 * a.retarget):
             return
         rate = self.window_shares / elapsed
         want = 1.0 / a.share_interval
-        factor = 0.25 if rate == 0 else max(0.25, min(4.0, rate / want))
-        if not (0.8 < factor < 1.25):
+        factor = 0.5 if rate == 0 else max(0.5, min(2.0, rate / want))
+        if rate == 0 or not (0.5 <= rate / want <= 2.0):
             self.difficulty = max(a.min_diff, self.difficulty * factor)
             if self.push_diff():
                 log.info("vardiff %s: %.2f shares/min -> share difficulty %.6g", self.worker, rate * 60, self.sent_diff)
