@@ -1,42 +1,31 @@
 #!/usr/bin/env python3
 """
-SMIB Echelon stratum bridge (solo mining, for private testnets).
+SMIB Echelon stratum pool server (share-verifying; for testnets and as the base of the SMIB pool).
 
-Lets NexaPow stratum miners (ASICs such as the "Matches"/Matchbox, or GPU
-miners that speak Nexa's Echelon protocol) mine directly against a local SMIB
-node, without pool software.
+Lets NexaPow stratum miners (ASICs such as the "Matches"/Matchbox, or GPU miners that speak Nexa's
+Echelon protocol) mine against a SMIB node:
 
-    miner  --(Echelon/stratum, TCP)-->  this bridge  --(JSON-RPC)-->  nexad
+    miner  --(Echelon/stratum, TCP)-->  this pool  --(JSON-RPC)-->  nexad
 
 How it works
   * Work:   nexad RPC getminingcandidate -> {id, headerCommitment, nBits}
-            -> mining.notify [job_id, headerCommitment, nBits, time, "true"]
-  * Submit: mining.submit [user, job_id, nonce(16 bytes hex), time]
-            -> nexad RPC submitminingsolution {"id": cand_id, "nonce": nonce}
-            The node checks the proof of work itself. The bridge never decides
-            what a valid block is.
-  * Byte order (verified on real shares from an IniMiner/Matches ASIC with a
-    Python NexaPow that reproduces the spec test vector): the miner hashes
-    the notify commitment hex byte-for-byte, so the bridge sends the node's
-    headerCommitment byte-REVERSED (nexad prints uint256 reversed). The nonce
-    hex from mining.submit goes to submitminingsolution unchanged.
-  * Wire details learned from nexapool.io (what IniMiner firmware expects):
-    notify "clean" is a JSON boolean (not the string "true"); messages carry
-    "jsonrpc": "2.0"; difficulty units match nexad's getblockchaininfo
-    "difficulty" (Bitcoin-style, diff 1 ~ 2^32 hashes).
-  * Solo mode (default): share difficulty is never below the current block
-    difficulty, so every share is a real block candidate. (nexad discards a
-    candidate after ANY submission, so easier shares would cause constant job
-    churn and stale shares, losing blocks.) --pool-mode turns this off.
-  * Share difficulty: the Echelon spec does not define the units, so the bridge
-    adjusts it ("vardiff") until each miner submits about once every
-    --share-interval seconds. On a young chain (block difficulty below the share
-    difficulty) every share is a block, so this also caps the block rate.
-  * nexad discards a candidate after any submission, so the bridge fetches new
-    work right after every submit.
+            -> mining.notify [job_id, headerCommitment (byte-reversed), nBits, time, true]
+  * Shares: mining.submit [worker, job_id, nonce(16 bytes hex), time]
+            The pool checks the NexaPow itself (nexapow.py) against the miner's share target.
+            Only shares that also meet the block target go to nexad (submitminingsolution).
+            nexad discards a candidate after ANY submission, so checking locally is what allows
+            low share difficulty: jobs stay valid until the chain tip changes.
+  * Wire details (verified on an IniMiner/Matches ASIC and against nexapool.io):
+      - notify "clean" is a JSON boolean (IniMiner ignores the string "true");
+      - the miner hashes the commitment hex byte-for-byte, so we send nexad's headerCommitment reversed;
+      - the submitted nonce hex goes to submitminingsolution unchanged;
+      - messages carry "jsonrpc": "2.0"; difficulty units match nexad's "difficulty" (diff 1 ~ 2^32 hashes).
+  * Share difficulty: vardiff, aiming at one share per --share-interval seconds per miner.
+  * Accounting: every accepted share is appended to --share-log as one JSON line
+    {"t", "worker", "diff", "achieved", "height", "job", "block"} for a later payout step.
+    No payouts yet: block rewards go to the node's wallet (or --address).
 
-Python 3.8+ standard library only. Not for production pools: no share
-accounting, no payouts, and it trusts the local network.
+Python 3.9+ standard library only.
 """
 import argparse
 import asyncio
@@ -44,18 +33,21 @@ import base64
 import json
 import logging
 import os
+import sys
 import time
 import urllib.request
 
-log = logging.getLogger("bridge")
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import nexapow  # noqa: E402
 
-DIFF1_TARGET = 0xFFFF * 2**208  # Bitcoin-style difficulty-1 target; matches nexad's "difficulty"
+log = logging.getLogger("pool")
+
+JOBS_PER_TIP = 16  # jobs kept valid for the current chain tip (new transactions make new jobs)
 
 
 def bits_to_difficulty(bits):
-    size, mant = bits >> 24, bits & 0x7FFFFF
-    target = mant >> (8 * (3 - size)) if size <= 3 else mant << (8 * (size - 3))
-    return DIFF1_TARGET / target if target else float("inf")
+    t = nexapow.bits_to_target(bits)
+    return nexapow.DIFF1_TARGET / t if t else float("inf")
 
 
 class Node:
@@ -90,50 +82,72 @@ class Node:
         return resp["result"]
 
 
-class Bridge:
+class Job:
+    __slots__ = ("job_id", "cand_id", "commitment", "nbits", "block_target", "height", "tip", "nonces", "notify")
+
+    def __init__(self, job_id, cand, height, tip):
+        self.job_id = job_id
+        self.cand_id = cand["id"]
+        self.commitment = bytes.fromhex(cand["headerCommitment"])[::-1]  # internal byte order
+        self.nbits = int(cand["nBits"], 16)
+        self.block_target = nexapow.bits_to_target(self.nbits)
+        self.height = height  # height of the block this job would create
+        self.tip = tip
+        self.nonces = set()  # for duplicate detection
+        # Miners hash the commitment hex byte-for-byte as sent, so send the internal byte order.
+        # "clean" must be a JSON boolean: IniMiner firmware ignores jobs with the string "true".
+        self.notify = [job_id, self.commitment.hex(), cand["nBits"], f"{int(time.time()):016x}", True]
+
+
+class Pool:
     def __init__(self, node, args):
         self.node = node
         self.args = args
         self.clients = set()
-        self.jobs = {}            # job_id -> node candidate id
-        self.job = None           # current notify params
-        self.commitment = None
+        self.jobs = {}  # job_id -> Job (only jobs for the current tip)
+        self.current = None  # newest Job
+        self.tip = None
         self.job_counter = 0
         self.extranonce_counter = 0
         self.refresh_event = asyncio.Event()
-        self.block_diff = 0.0      # difficulty of the current job's nBits (same units as share difficulty)
-        self.stats = {"shares": 0, "blocks": 0, "rejected": 0, "stale": 0}
+        self.block_diff = 0.0
+        self.stats = {"shares": 0, "blocks": 0, "low": 0, "stale": 0, "dup": 0, "node_rejected": 0}
+        self.work = {}  # worker -> credited difficulty since the last STATS line
+        self.share_log = open(os.path.expanduser(args.share_log), "a", buffering=1)
 
     # ---------- node side ----------
     async def rpc(self, method, params=None):
         return await asyncio.to_thread(self.node.call, method, params)
 
-    async def refresh_job(self, force=False):
+    async def refresh_job(self):
         params = [None, self.args.address] if self.args.address else []
         try:
+            tip = await self.rpc("getbestblockhash")
             cand = await self.rpc("getminingcandidate", params)
+            height = await self.rpc("getblockcount") + 1
         except Exception as e:
-            log.warning("getminingcandidate failed: %s", e)
+            log.warning("node RPC failed: %s", e)
             return
-        if not force and cand["headerCommitment"] == self.commitment:
+        new_tip = tip != self.tip
+        if not new_tip and self.current is not None and \
+                bytes.fromhex(cand["headerCommitment"])[::-1] == self.current.commitment:
             return
-        self.commitment = cand["headerCommitment"]
-        self.block_diff = bits_to_difficulty(int(cand["nBits"], 16))
+        if new_tip:
+            if self.tip is not None:
+                log.info("new chain tip %s (height %d): older jobs are now stale", tip[:16], height - 1)
+            self.jobs.clear()
+            self.tip = tip
         self.job_counter += 1
-        job_id = f"{self.job_counter:x}"
-        self.jobs[job_id] = cand["id"]
-        if len(self.jobs) > 64:  # forget very old jobs
-            for k in list(self.jobs)[:-64]:
-                del self.jobs[k]
-        now_hex = f"{int(time.time()):016x}"
-        # Miners hash the commitment hex byte-for-byte as sent, so send the node's internal byte order:
-        # nexad prints uint256 reversed (GetHex), hence reverse it here. (Verified on real IniMiner shares.)
-        commitment_wire = bytes.fromhex(cand["headerCommitment"])[::-1].hex()
-        # "clean" must be a JSON boolean: IniMiner (Matches/Matchbox) firmware ignores jobs with the string "true"
-        self.job = [job_id, commitment_wire, cand["nBits"], now_hex, True]
-        log.info("new job %s  nBits=%s  candidate=%s", job_id, cand["nBits"], cand["id"])
+        job = Job(f"{self.job_counter:x}", cand, height, tip)
+        self.jobs[job.job_id] = job
+        while len(self.jobs) > JOBS_PER_TIP:
+            del self.jobs[next(iter(self.jobs))]
+        self.current = job
+        self.block_diff = bits_to_difficulty(job.nbits)
+        log.info("new job %s  height=%d  nBits=%s (difficulty %.4g)  candidate=%s",
+                 job.job_id, height, cand["nBits"], self.block_diff, job.cand_id)
         for c in list(self.clients):
-            c.notify_job(self.job)
+            c.notify_job(job)
 
     async def work_loop(self):
         while True:
@@ -145,66 +159,105 @@ class Bridge:
             self.refresh_event.clear()
 
     async def submit(self, client, job_id, nonce_hex):
+        """Returns the stratum error for this share, or None if accepted."""
         self.stats["shares"] += 1
-        cand_id = self.jobs.get(job_id)
-        if cand_id is None:
+        job = self.jobs.get(job_id)
+        if job is None:
             self.stats["stale"] += 1
-            log.info("share from %s for unknown/old job %s (stale)", client.name, job_id)
-            return False, [21, "Job not found", None]
+            client.rejected += 1
+            log.info("stale share from %s (job %s no longer current)", client.worker, job_id)
+            return [21, "Job not found (stale)", None]
+        if nonce_hex in job.nonces:
+            self.stats["dup"] += 1
+            client.rejected += 1
+            log.info("duplicate share from %s (job %s)", client.worker, job_id)
+            return [22, "Duplicate share", None]
+        job.nonces.add(nonce_hex)
+
         try:
-            res = await self.rpc("submitminingsolution", [{"id": cand_id, "nonce": nonce_hex}])
-        except Exception as e:
-            res = f"rpc error: {e}"
-        # The node dropped this candidate: hand out fresh work straight away
-        self.jobs.pop(job_id, None)
-        self.refresh_event.set()
-        if res is None or (isinstance(res, dict) and not res.get("result")):
-            self.stats["blocks"] += 1
-            height = ""
+            nonce = bytes.fromhex(nonce_hex)
+        except ValueError:
+            return [20, "Malformed nonce", None]
+        powv = await asyncio.to_thread(nexapow.pow_value, job.commitment, nonce)
+
+        # Accept against the easier of the miner's current and previous share difficulty, since a
+        # difficulty change and a share for the old difficulty can cross on the wire.
+        share_diff = client.credit_diff()
+        share_target = nexapow.target_for_difficulty(share_diff)
+        if powv is None or powv > share_target:
+            self.stats["low"] += 1
+            client.rejected += 1
+            achieved = nexapow.difficulty_of(powv) if powv else 0.0
+            log.info("low-difficulty share from %s: %.4g < %.4g", client.worker, achieved, share_diff)
+            return [23, "Low difficulty share", None]
+
+        achieved = nexapow.difficulty_of(powv)
+        is_block = powv <= job.block_target
+        client.accepted += 1
+        self.work[client.worker] = self.work.get(client.worker, 0.0) + share_diff
+        self.share_log.write(json.dumps({
+            "t": round(time.time(), 3), "worker": client.worker, "diff": share_diff,
+            "achieved": float(f"{achieved:.6g}"), "height": job.height, "job": job_id, "block": is_block}) + "\n")
+        log.debug("share from %s: diff %.4g achieved %.4g", client.worker, share_diff, achieved)
+
+        if is_block:
             try:
-                height = await self.rpc("getblockcount")
-            except Exception:
-                pass
-            log.info("*** BLOCK ACCEPTED *** from %s  height=%s  nonce=%s  (total blocks %d)",
-                     client.name, height, nonce_hex, self.stats["blocks"])
-            return True, None
-        if isinstance(res, str) and "stale" in res:
-            self.stats["stale"] += 1
-        else:
-            self.stats["rejected"] += 1
-        log.info("share from %s not a block: %s", client.name, res)
-        # Below block difficulty is normal once the chain's difficulty passes the share difficulty
-        return True, None
+                res = await self.rpc("submitminingsolution", [{"id": job.cand_id, "nonce": nonce_hex}])
+            except Exception as e:
+                res = f"rpc error: {e}"
+            # nexad drops a candidate after any submission: hand out fresh work straight away
+            self.jobs.pop(job_id, None)
+            self.refresh_event.set()
+            if res is None or (isinstance(res, dict) and not res.get("result")):
+                self.stats["blocks"] += 1
+                log.info("*** BLOCK ACCEPTED *** height=%d from %s  achieved difficulty %.4g (block %.4g)  nonce=%s",
+                         job.height, client.worker, achieved, self.block_diff, nonce_hex)
+            else:
+                # The pool's own check said "block", so a node rejection means a bug or a race with
+                # another block; log loudly. The miner still gets credit for the share.
+                self.stats["node_rejected"] += 1
+                log.warning("node REJECTED a block that passed the pool's PoW check: %s", res)
+        return None
 
     def new_extranonce(self):
         self.extranonce_counter += 1
         return f"{self.extranonce_counter:016x}"
 
     async def stats_loop(self):
+        last = time.time()
         while True:
             await asyncio.sleep(60)
+            now = time.time()
+            span, last = now - last, now
             try:
                 info = await self.rpc("getblockchaininfo")
                 h, diff = info.get("blocks"), info.get("difficulty")
             except Exception:
                 h = diff = "?"
-            log.info("STATS miners=%d shares=%d blocks=%d rejected=%d stale=%d | chain height=%s difficulty=%s",
-                     len(self.clients), self.stats["shares"], self.stats["blocks"], self.stats["rejected"],
-                     self.stats["stale"], h, diff)
+            rates = ", ".join(f"{w} {d * 2**32 / span / 1e6:.0f} MH/s" for w, d in sorted(self.work.items()))
+            self.work.clear()
+            s = self.stats
+            log.info("STATS miners=%d shares=%d blocks=%d low=%d stale=%d dup=%d node_rejected=%d | "
+                     "chain height=%s difficulty=%s | last %.0fs: %s",
+                     len(self.clients), s["shares"], s["blocks"], s["low"], s["stale"], s["dup"],
+                     s["node_rejected"], h, diff, span, rates or "no shares")
 
 
 class Client:
-    def __init__(self, bridge, reader, writer):
-        self.bridge = bridge
+    def __init__(self, pool, reader, writer):
+        self.pool = pool
         self.reader, self.writer = reader, writer
         peer = writer.get_extra_info("peername")
         self.name = f"{peer[0]}:{peer[1]}" if peer else "?"
-        self.extranonce = bridge.new_extranonce()
-        self.difficulty = bridge.args.start_diff   # vardiff's own value
-        self.sent_diff = None                       # what the miner was last told
+        self.worker = self.name  # replaced by the authorize name
+        self.extranonce = pool.new_extranonce()
+        self.difficulty = pool.args.start_diff
+        self.sent_diff = None  # what the miner was last told
+        self.prev_diff = None  # the value before that (grace for in-flight shares)
         self.window_start = time.time()
         self.window_shares = 0
         self.subscribed = False
+        self.accepted = self.rejected = 0
 
     def send(self, obj):
         obj = dict(obj, jsonrpc="2.0")  # nexapool.io includes this; harmless for other miners
@@ -212,32 +265,27 @@ class Client:
         log.debug("-> %s %s", self.name, line.strip())
         self.writer.write(line.encode())
 
-    def effective_diff(self):
-        # Solo mode: never ask for shares easier than a block. Every share is then a real block
-        # candidate, so nexad never discards work for a non-block share (no job churn, no stale shares).
-        # vardiff still acts as a floor that throttles a chain sitting at a tiny difficulty.
-        if self.bridge.args.pool_mode:
-            return self.difficulty
-        return max(self.difficulty, self.bridge.block_diff)
+    def credit_diff(self):
+        if self.prev_diff is None:
+            return self.sent_diff
+        return min(self.sent_diff, self.prev_diff)
 
     def push_diff(self):
-        eff = self.effective_diff()
-        if self.sent_diff is None or abs(eff - self.sent_diff) > 1e-12 * max(eff, 1):
-            self.sent_diff = eff
-            self.send({"id": None, "method": "mining.set_difficulty", "params": [eff]})
+        if self.sent_diff is None or abs(self.difficulty - self.sent_diff) > 1e-12 * max(self.difficulty, 1):
+            self.prev_diff, self.sent_diff = self.sent_diff, self.difficulty
+            self.send({"id": None, "method": "mining.set_difficulty", "params": [self.difficulty]})
+            return True
+        return False
 
     def notify_job(self, job):
         if self.subscribed:
             self.push_diff()
-            self.send({"id": None, "method": "mining.notify", "params": job})
-
-    def set_difficulty(self, d):
-        self.difficulty = d
-        self.push_diff()
+            self.send({"id": None, "method": "mining.notify", "params": job.notify})
+            self.prev_diff = None  # shares from here on are for the current difficulty
 
     def vardiff(self):
         """Every --retarget seconds, scale share difficulty toward one share per --share-interval seconds."""
-        a = self.bridge.args
+        a = self.pool.args
         elapsed = time.time() - self.window_start
         if elapsed < a.retarget:
             return
@@ -245,13 +293,11 @@ class Client:
         want = 1.0 / a.share_interval
         factor = 0.25 if rate == 0 else max(0.25, min(4.0, rate / want))
         if not (0.8 < factor < 1.25):
-            new = max(a.min_diff, self.difficulty * factor)
-            before = self.sent_diff
-            self.set_difficulty(new)
-            if self.sent_diff != before:  # only disturb the miner if its share difficulty really changed
-                log.info("vardiff %s: %.2f shares/min -> share difficulty %.6g", self.name, rate * 60, self.sent_diff)
-                if self.bridge.job:
-                    self.notify_job(self.bridge.job)
+            self.difficulty = max(a.min_diff, self.difficulty * factor)
+            if self.push_diff():
+                log.info("vardiff %s: %.2f shares/min -> share difficulty %.6g", self.worker, rate * 60, self.sent_diff)
+                if self.pool.current:  # IniMiner applies a new difficulty with the next job
+                    self.send({"id": None, "method": "mining.notify", "params": self.pool.current.notify})
         self.window_start, self.window_shares = time.time(), 0
 
     async def handle(self, msg):
@@ -259,33 +305,29 @@ class Client:
         if method == "mining.subscribe":
             self.subscribed = True
             log.info("%s subscribed (agent %s), extranonce %s", self.name, params[0] if params else "?", self.extranonce)
-            self.send({"id": mid, "result": [[["mining.set_difficulty", self.effective_diff()], ["mining.notify", self.extranonce]],
+            self.send({"id": mid, "result": [[["mining.set_difficulty", self.difficulty], ["mining.notify", self.extranonce]],
                                              self.extranonce, 8], "error": None})
             self.push_diff()
-            if self.bridge.job:
-                self.notify_job(self.bridge.job)
+            if self.pool.current:
+                self.notify_job(self.pool.current)
         elif method == "mining.authorize":
-            log.info("%s authorized as %s", self.name, params[0] if params else "?")
+            self.worker = str(params[0]) if params else self.name
+            log.info("%s authorized as %s", self.name, self.worker)
             self.send({"id": mid, "result": True, "error": None})
-        elif method in ("mining.extranonce.subscribe", "mining.configure"):
-            self.send({"id": mid, "result": True, "error": None})
-        elif method == "mining.suggest_difficulty":
+        elif method in ("mining.extranonce.subscribe", "mining.configure", "mining.suggest_difficulty"):
             self.send({"id": mid, "result": True, "error": None})
         elif method == "mining.submit":
-            log.info("submit from %s: %s", self.name, params)
+            log.debug("submit from %s: %s", self.worker, params)
             if len(params) >= 3 and len(str(params[2])) == 32:
                 nonce = str(params[2]).lower()
             elif len(params) >= 5:  # classic stratum layout: extranonce2, ntime, nonce
                 nonce = (self.extranonce + str(params[2]) + str(params[4])).lower()
-                log.info("classic-stratum style submit; built nonce %s", nonce)
             else:
                 self.send({"id": mid, "result": None, "error": [20, "Malformed submit", None]})
                 return
-            if not nonce.startswith(self.extranonce):
-                log.info("note: nonce does not start with this miner's extranonce %s", self.extranonce)
             self.window_shares += 1
-            ok, err = await self.bridge.submit(self, str(params[1]), nonce)
-            self.send({"id": mid, "result": ok if err is None else None, "error": err})
+            err = await self.pool.submit(self, str(params[1]), nonce)
+            self.send({"id": mid, "result": err is None, "error": err})
             self.vardiff()
         else:
             log.info("%s sent unhandled method %s %s", self.name, method, params)
@@ -293,9 +335,9 @@ class Client:
                 self.send({"id": mid, "result": None, "error": [20, f"Unsupported method {method}", None]})
 
     async def vardiff_timer(self):
-        """Run vardiff even when the miner sends nothing (e.g. share difficulty set too high)."""
+        """Run vardiff even when the miner sends nothing (share difficulty set too high)."""
         while True:
-            await asyncio.sleep(self.bridge.args.retarget)
+            await asyncio.sleep(self.pool.args.retarget)
             self.vardiff()
             try:
                 await self.writer.drain()
@@ -304,7 +346,7 @@ class Client:
 
     async def run(self):
         log.info("miner connected: %s", self.name)
-        self.bridge.clients.add(self)
+        self.pool.clients.add(self)
         timer = asyncio.create_task(self.vardiff_timer())
         try:
             while True:
@@ -323,13 +365,14 @@ class Client:
             pass
         finally:
             timer.cancel()
-            self.bridge.clients.discard(self)
-            log.info("miner disconnected: %s", self.name)
+            self.pool.clients.discard(self)
+            log.info("miner disconnected: %s (%s): %d accepted, %d rejected",
+                     self.name, self.worker, self.accepted, self.rejected)
             self.writer.close()
 
 
 async def main():
-    p = argparse.ArgumentParser(description="SMIB Echelon stratum bridge (solo, testnet)")
+    p = argparse.ArgumentParser(description="SMIB Echelon stratum pool (share-verifying)")
     p.add_argument("--listen", default="0.0.0.0", help="address to listen on (default 0.0.0.0)")
     p.add_argument("--port", type=int, default=7350, help="stratum port (default 7350)")
     p.add_argument("--rpc-url", default="http://127.0.0.1:7329", help="nexad RPC URL (SMIB testnet: 7329)")
@@ -337,29 +380,29 @@ async def main():
                    help="node data dir holding .cookie (default ~/.smib/testnet)")
     p.add_argument("--rpc-user"), p.add_argument("--rpc-password")
     p.add_argument("--address", help="pay block rewards here (default: node wallet)")
-    # Units match the node's "difficulty" (diff 1 ~ 2^32 hashes). nexapool.io gives a ~1 GH/s Matchbox ~2.5.
+    # Units match the node's "difficulty" (diff 1 ~ 2^32 hashes). nexapool.io gives a ~1 GH/s Matchbox ~2.56.
     p.add_argument("--start-diff", type=float, default=2.5, help="initial share difficulty")
     p.add_argument("--min-diff", type=float, default=0.001)
     p.add_argument("--share-interval", type=float, default=10, help="target seconds between shares per miner")
     p.add_argument("--retarget", type=float, default=30, help="seconds between vardiff adjustments")
     p.add_argument("--poll", type=float, default=2, help="seconds between new-work checks")
-    p.add_argument("--pool-mode", action="store_true",
-                   help="let share difficulty go below block difficulty (vardiff only). Default is solo mode: "
-                        "share difficulty >= block difficulty, so every share is a block candidate")
+    p.add_argument("--share-log", default="~/smib-shares.jsonl", help="append accepted shares here (JSON lines)")
     p.add_argument("--debug", action="store_true", help="log every stratum message")
     args = p.parse_args()
 
     logging.basicConfig(level=logging.DEBUG if args.debug else logging.INFO,
                         format="%(asctime)s %(levelname)s %(message)s")
+    if not nexapow.self_test(verbose=False):
+        sys.exit("nexapow self-test FAILED: refusing to start")
     node = Node(args.rpc_url, os.path.join(args.datadir, ".cookie"), args.rpc_user, args.rpc_password)
     info = await asyncio.to_thread(node.call, "getblockchaininfo")
     log.info("connected to node: chain=%s height=%s", info.get("chain"), info.get("blocks"))
 
-    bridge = Bridge(node, args)
-    server = await asyncio.start_server(lambda r, w: Client(bridge, r, w).run(), args.listen, args.port)
-    log.info("Echelon stratum listening on %s:%d", args.listen, args.port)
-    asyncio.create_task(bridge.work_loop())
-    asyncio.create_task(bridge.stats_loop())
+    pool = Pool(node, args)
+    server = await asyncio.start_server(lambda r, w: Client(pool, r, w).run(), args.listen, args.port)
+    log.info("Echelon stratum listening on %s:%d (share log %s)", args.listen, args.port, args.share_log)
+    asyncio.create_task(pool.work_loop())
+    asyncio.create_task(pool.stats_loop())
     async with server:
         await server.serve_forever()
 
