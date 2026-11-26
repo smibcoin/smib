@@ -18,7 +18,7 @@ static const struct
 } network_styles[] = {{"main", QAPP_APP_NAME, 0, 0, "Nexa"},
     {"testnet", QAPP_APP_NAME_TESTNET, 70, 30, QT_TRANSLATE_NOOP("SplashScreen", "[testnet]")},
     {"stormtest", QAPP_APP_NAME_TESTNET, 70, 30, QT_TRANSLATE_NOOP("SplashScreen", "[stormtest]")},
-    {"nexa", QAPP_APP_NAME, 0, 0, QT_TRANSLATE_NOOP("SplashScreen", "")}, // BU
+    {"smib", QAPP_APP_NAME, 0, 0, QT_TRANSLATE_NOOP("SplashScreen", "")}, // SMIB (Nexa: "nexa")
     {"regtest", QAPP_APP_NAME_REGTEST, 160, 30, "[regtest]"}};
 static const unsigned network_styles_count = sizeof(network_styles) / sizeof(*network_styles);
 

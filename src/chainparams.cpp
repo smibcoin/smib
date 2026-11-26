@@ -295,7 +295,7 @@ class CRegTestParams : public CChainParams
 public:
     CRegTestParams()
     {
-        nRPCPort = 18332;
+        nRPCPort = 18532; // SMIB (Nexa: 18332)
         strDataDir = "regtest";
 
         strNetworkID = "regtest"; // Do not use the const string because of ctor execution order issues
@@ -312,7 +312,7 @@ public:
         base58Prefixes[EXT_PUBLIC_KEY] = {0x04, 0x35, 0x87, 0xCF};
         base58Prefixes[EXT_SECRET_KEY] = {0x04, 0x35, 0x83, 0x94};
         base58Prefixes[SCRIPT_TEMPLATE_ADDRESS] = std::vector<unsigned char>(1, 8);
-        cashaddrPrefix = "nexareg";
+        cashaddrPrefix = "smibreg"; // SMIB (Nexa: "nexareg")
 
         consensus.nSubsidyHalvingInterval = 150;
         consensus.powLimit = uint256S("7fffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff");
@@ -338,10 +338,11 @@ public:
 
         consensus.nextForkActivationTime = NEXT_FORK_ACTIVATION_TIME;
 
-        pchMessageStart[0] = 0xea;
-        pchMessageStart[1] = 0xe5;
-        pchMessageStart[2] = 0xef;
-        pchMessageStart[3] = 0xea;
+        // SMIB regtest (Nexa regtest: ea e5 ef ea)
+        pchMessageStart[0] = 0xf7;
+        pchMessageStart[1] = 0xc1;
+        pchMessageStart[2] = 0x5b;
+        pchMessageStart[3] = 0xeb;
         consensus.nShortBlockWindow = SHORT_BLOCK_WINDOW_REGTEST;
         consensus.nLongBlockWindow = LONG_BLOCK_WINDOW_REGTEST;
         consensus.nBlockSizeMultiplier = BLOCK_SIZE_MULTIPLIER;
@@ -389,7 +390,7 @@ class CTestNetParams : public CChainParams
 public:
     CTestNetParams()
     {
-        nRPCPort = 7229;
+        nRPCPort = 7329; // SMIB (Nexa: 7229)
         strDataDir = "testnet";
 
         strNetworkID = "testnet"; // Do not use the const string because of ctor execution order issues
@@ -406,7 +407,7 @@ public:
         base58Prefixes[EXT_PUBLIC_KEY] = {0x04, 0x35, 0x87, 0xCF};
         base58Prefixes[EXT_SECRET_KEY] = {0x04, 0x35, 0x83, 0x94};
         base58Prefixes[SCRIPT_TEMPLATE_ADDRESS] = std::vector<unsigned char>(1, 8);
-        cashaddrPrefix = "nexatest";
+        cashaddrPrefix = "smibtest"; // SMIB (Nexa: "nexatest")
 
         consensus.nSubsidyHalvingInterval = 210000 * 5; // 2 minute blocks rather than 10 min -> * 5
         uint32_t tgtBits = 0x1e0fffff;
@@ -429,19 +430,20 @@ public:
 
         // Height of the First block for which GTP > fork time (ie we culd start
         // accepting txns in the mempool according to the fork1 new rules
-        // fork1Height + 1:  1st block valid according the Fork1 new rules (12 Feb 2025)
-        consensus.fork1Height = 747031;
+        // SMIB: Fork1 rules from the start (Nexa testnet: 747031). Same as SMIB on 2.1.0.0, where Fork1
+        // activated by a time that had already passed.
+        consensus.fork1Height = 0;
 
         consensus.nextForkActivationTime = NEXT_FORK_ACTIVATION_TIME;
 
         std::vector<unsigned char> nonce;
         std::vector<unsigned char> hardCodedNonce;
-        nonce = hardCodedNonce = ParseHex("132a25");
-        genesis = CreateGenesisBlock("this is nexa testnet", CScript() << OP_1, 1649953806, nonce, tgtBits, 0 * COIN);
+        nonce = hardCodedNonce = ParseHex("551f2900"); // SMIB testnet genesis nonce, mined 2026-11-25
+        genesis = CreateGenesisBlock("this is smib testnet", CScript() << OP_1, 1795650100, nonce, tgtBits, 0 * COIN);
 #if 0 // recalculate GB if needed (note that this code will not work with the java nexa shared library because it
       // must start before the random numbers (initialized in ECC_Start are hooked up).
         ECC_Start();
-        bool worked = MineIt(genesis, 1<<23, consensus);
+        bool worked = MineIt(genesis, 1UL << 30, consensus);
         assert(worked);
         ECC_Stop();
         consensus.hashGenesisBlock = genesis.GetHash();
@@ -453,17 +455,18 @@ public:
 #else // check GB is what is expected
         consensus.hashGenesisBlock = genesis.GetHash();
         assert(
-            consensus.hashGenesisBlock == uint256S("508c843a4b98fb25f57cf9ebafb245a5c16468f06519cdd467059a91e7b79d52"));
+            consensus.hashGenesisBlock == uint256S("8be43db812a57134e5eaa4ad4eecb958910ca7efedda3c102570b6c9ce080590"));
 #endif
         /**
          * The message start string is designed to be unlikely to occur in normal data.
          * The characters are rarely used upper ASCII, not valid as UTF-8, and produce
          * a large 32-bit integer with any alignment.
+         * SMIB testnet (Nexa testnet: 72 27 12 22)
          */
-        pchMessageStart[0] = 0x72;
-        pchMessageStart[1] = 0x27;
-        pchMessageStart[2] = 0x12;
-        pchMessageStart[3] = 0x22;
+        pchMessageStart[0] = 0xf7;
+        pchMessageStart[1] = 0xc1;
+        pchMessageStart[2] = 0x5b;
+        pchMessageStart[3] = 0xea;
 
         consensus.nShortBlockWindow = SHORT_BLOCK_WINDOW_TESTNET;
         consensus.nLongBlockWindow = LONG_BLOCK_WINDOW_TESTNET;
@@ -474,27 +477,15 @@ public:
         consensus.tailstormEnforceDepth = DEPTH_TO_ENFORCE_CORRECT_SUBBLOCKS;
         assert(consensus.tailstorm_k >= 2);
 
+        // SMIB: no seeds (Nexa testnet seeders removed); connect testnet nodes with -addnode / -connect.
         vFixedSeeds.clear();
         vSeeds.clear();
-        vSeeds.push_back(CDNSSeedData("bitcoinunlimited.info", "nexa-testnet-seeder.bitcoinunlimited.info", true));
-        vSeeds.push_back(CDNSSeedData("nexa.org", "testnetseeder.nexa.org", true));
-        vFixedSeeds = std::vector<SeedSpec6>();
 
-        // clang-format off
-        // checkpoint related to various network upgrades need to be the first block
-        // for which the new rules are enforced, hence activation height + 1, where activation
-        // height is the first block for which MTP <= upgrade activation time
-        checkpointData = CCheckpointData();
-        MapCheckpoints &checkpoints = checkpointData.mapCheckpoints;
-        checkpoints[100000]     = uint256S("0x0acb69c056c86b62bc788bab58f5ed95f7c8cda63326b23e1d8cb349e1b5257f");
-        // 1st block where the new fork1 rules applied (~12 Feb 2025)
-        checkpoints[747032] = uint256S("0xf73448500f5af6f49f1f2cc44aeb3c77d0085cfe5a7273189c890fc8d8cf8797");
-        // 14 may 2026, 12:00 UTC
-        checkpoints[1075835] = uint256S("0x7baff752b1c9b20460fe3dd785439ae1b5179d634e06b268fb194fd9f93f63d4");
-        // clang-format on
+        // SMIB: only the genesis checkpoint (Nexa testnet checkpoints removed).
+        checkpointData = (CCheckpointData){{{0, consensus.hashGenesisBlock}}, 0};
 
-        // * UNIX timestamp of last checkpoint block
-        checkpointData.nTimeLastCheckpoint = 1778760019;
+        // * UNIX timestamp of last checkpoint block (genesis)
+        checkpointData.nTimeLastCheckpoint = 1795650100;
 
         nBlockFileSize = 0x8000000ULL; // 128MiB
         nUndoFileSize = 0x800000ULL; // 8MiB
@@ -655,9 +646,9 @@ class CNexaParams : public CChainParams
 public:
     CNexaParams()
     {
-        nRPCPort = 7227;
+        nRPCPort = 7327; // SMIB (Nexa: 7227)
 
-        strNetworkID = "nexa"; // Do not use the const string because of ctor execution order issues
+        strNetworkID = "smib"; // SMIB (Nexa: "nexa"). Do not use the const string because of ctor execution order issues
         nDefaultPort = NEXA_PORT;
         nPruneAfterHeight = 100000;
         fMiningRequiresPeers = true;
@@ -696,43 +687,47 @@ public:
 
         // Height of the First block for which GTP > fork time (ie we culd start
         // accepting txns in the mempool according to the fork1 new rules
-        // fork1Height + 1:  1st block valid according the Fork1 new rules (31 March 2025)
-        consensus.fork1Height = 766083;
+        // SMIB: Fork1 rules from the start (Nexa mainnet: 766083). Same as SMIB on 2.1.0.0, where Fork1
+        // activated by a time that had already passed.
+        consensus.fork1Height = 0;
 
         consensus.nextForkActivationTime = NEXT_FORK_ACTIVATION_TIME;
 
         std::vector<unsigned char> nonce; // TODO make this difficulty higher and hard code solution
         std::vector<unsigned char> hardCodedNonce;
-        nonce = hardCodedNonce = ParseHex("03001700");
-        genesis = CreateGenesisBlock("Reuters: Japan PM Kishida backs BOJ ultra-easy policy while yen worries mount "
-                                     "BTC:741711:000000000000000000075f4bc08e1d78a3ab3af8274d13334c0ac2de25309768",
-            CScript() << OP_FALSE, 1655812800, nonce, tgtBits, 0);
+        // SMIB genesis nonce, mined 2026-11-25 (Nexa's was 03001700)
+        nonce = hardCodedNonce = ParseHex("97f43940");
+        // SMIB genesis (Nexa's was the 2022 Reuters/BOJ headline)
+        genesis = CreateGenesisBlock("SMIB genesis 2026-11-25: fair launch on original NexaPow",
+            CScript() << OP_FALSE, 1795650100, nonce, tgtBits, 0);
 #if 0 // recalculate GB if needed (note that this code will not work with the java nexa shared library because it
       // must start before the random numbers (initialized in ECC_Start are hooked up).
+      // SMIB note: on one laptop core this runs ~5,400 tries/s, so expect ~50 min on average at this difficulty.
         ECC_Start();
-        bool worked = MineIt(genesis, 10000000UL, consensus);
+        bool worked = MineIt(genesis, 1UL << 30, consensus);
         assert(worked);
         ECC_Stop();
         consensus.hashGenesisBlock = genesis.GetHash();
         if (genesis.nonce != hardCodedNonce)
         {
-            printf("nexa soln %d hex:%s\n", worked, HexStr(genesis.nonce).c_str());
-            printf("nexa GB hash %s\n", consensus.hashGenesisBlock.GetHex().c_str());
+            printf("smib soln %d hex:%s\n", worked, HexStr(genesis.nonce).c_str());
+            printf("smib GB hash %s\n", consensus.hashGenesisBlock.GetHex().c_str());
         }
 #else
         consensus.hashGenesisBlock = genesis.GetHash();
         assert(
-            consensus.hashGenesisBlock == uint256S("edc7144fe1ba4edd0edf35d7eea90f6cb1dba42314aa85da8207e97c5339c801"));
+            consensus.hashGenesisBlock == uint256S("498a83b072e39e8fc8852800c70a16e3d0617bd8f6de6e342d273df87c6d4de2"));
 #endif
         /**
          * The message start string is designed to be unlikely to occur in normal data.
          * The characters are rarely used upper ASCII, not valid as UTF-8, and produce
          * a large 32-bit integer with any alignment.
+         * SMIB: 0xf7 is never valid in UTF-8. (Nexa: 72 27 12 21)
          */
-        pchMessageStart[0] = 0x72;
-        pchMessageStart[1] = 0x27;
-        pchMessageStart[2] = 0x12;
-        pchMessageStart[3] = 0x21;
+        pchMessageStart[0] = 0xf7;
+        pchMessageStart[1] = 0xc1;
+        pchMessageStart[2] = 0x5b;
+        pchMessageStart[3] = 0xe9;
 
         consensus.nShortBlockWindow = SHORT_BLOCK_WINDOW;
         consensus.nLongBlockWindow = LONG_BLOCK_WINDOW;
@@ -743,39 +738,15 @@ public:
         consensus.tailstormEnforceDepth = DEPTH_TO_ENFORCE_CORRECT_SUBBLOCKS;
         assert(consensus.tailstorm_k >= 2);
 
+        // SMIB: no DNS or fixed seeds yet (Nexa's seeders removed). Add SMIB seeders before public launch.
         vFixedSeeds.clear();
         vSeeds.clear();
-        vSeeds.push_back(CDNSSeedData("nextchain.cash", "seed.nextchain.cash", true));
-        vSeeds.push_back(CDNSSeedData("nexa.org", "seeder.nexa.org", true));
-        vSeeds.push_back(CDNSSeedData("bitcoinunlimited.info", "nexa-seeder.bitcoinunlimited.info", true));
 
-        vFixedSeeds = std::vector<SeedSpec6>();
-
-        // clang-format off
-        // checkpoint related to various network upgrades need to be the first block
-        // for which the new rules are enforced, hence activation height + 1, where activation
-        // height is the first block for which MTP <= upgrade activation time
-        checkpointData = CCheckpointData();
-        MapCheckpoints &checkpoints = checkpointData.mapCheckpoints;
+        // SMIB: only the genesis checkpoint (Nexa's checkpoints removed). Add real ones once the chain has history.
         checkpointData = (CCheckpointData){{{0, consensus.hashGenesisBlock}}, 0};
-        checkpoints[57000] = uint256S("0xdda01c756107f5016e88aa9dc1b1896e616462b750dbcbbc91214237f557cb89");
-        // first block of 2023 (UTC)
-        checkpoints[171593] = uint256S("0x7320015a1da0de3ee16cbfbe2ea2ff0ac595ffdb3627fb69be89e7345b16a4d1");
-        // block 200K, feb 2nd 2023
-        checkpoints[200000] = uint256S("0x9ef5bc0a4cdd7e894c1a8496b25c206238dca9a4bdf79cca227f1807d37c8d99");
-        // block 290K, jun 5 2023
-        checkpoints[290000] = uint256S("0xc0f85055e25de9283ed3ebf29f8f06d4fc900f370c478de9f49f089841bc7395");
-        // block 373813,  oct 1 2023
-        checkpoints[373813] = uint256S("0xfdce97737c792e958030efc545aded1f25996a1eb42d25dfb8363246d5cc04ce");
-        // block 766084,  March 31 2025 (fork1)
-        checkpoints[766084] = uint256S("0xf8ca73d729b2d30616b2513db99eb15f59056232f633a595a2b90f00cd1c37d3");
-        // May 14 2025, 12:03 UTC
-        checkpoints[1059519] = uint256S("0x36401c7be98bba569a17ca30add640a8e82d60b809c6d10c8d3dc2889f6f5e7d");
 
-        // clang-format on
-
-        // * UNIX timestamp of last checkpoint block
-        checkpointData.nTimeLastCheckpoint = 1778760236;
+        // * UNIX timestamp of last checkpoint block (genesis)
+        checkpointData.nTimeLastCheckpoint = 1795650100;
 
         nBlockFileSize = 0x8000000ULL; // 128MiB
         nUndoFileSize = 0x800000ULL; // 8MiB

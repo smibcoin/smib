@@ -16,7 +16,7 @@ const std::string CBaseChainParams::TESTNET = "test";
 const std::string CBaseChainParams::SCALENET = "scale";
 const std::string CBaseChainParams::REGTEST = "regtest";
 const std::string CBaseChainParams::STORMTEST = "stormtest";
-const std::string CBaseChainParams::NEXA = "nexa";
+const std::string CBaseChainParams::NEXA = "smib"; // SMIB mainnet id; also the data dir name (~/.smib). Nexa: "nexa"
 
 bool CBaseChainParams::RequireStandard() const { return fRequireStandard; }
 
@@ -89,7 +89,7 @@ std::string ChainNameFromCommandLine()
     num_selected += fStormTest;
     bool fScaleNet = GetBoolArg("-scalenet", false);
     num_selected += fScaleNet;
-    bool fNexa = GetBoolArg("-nexa", false);
+    bool fNexa = GetBoolArg("-smib", false); // SMIB (Nexa: -nexa)
     num_selected += fNexa;
 
     if (num_selected > 1)

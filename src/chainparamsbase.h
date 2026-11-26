@@ -12,12 +12,12 @@
 
 enum
 {
-    NEXA_PORT = 7228,
-    NEXA_TESTNET_PORT = 7230,
+    NEXA_PORT = 7328, // SMIB mainnet P2P (Nexa: 7228)
+    NEXA_TESTNET_PORT = 7330, // SMIB testnet P2P (Nexa: 7230)
     NEXA_STORMTEST_PORT = 7232,
     BTCBCH_DEFAULT_MAINNET_PORT = 8333,
     BTCBCH_TESTNET_PORT = 18333,
-    DEFAULT_REGTESTNET_PORT = 18444,
+    DEFAULT_REGTESTNET_PORT = 18544, // SMIB regtest P2P (Nexa: 18444)
     BTCBCH_TESTNET4_PORT = 28333,
     BTCBCH_SCALENET_PORT = 38333,
 };
@@ -127,7 +127,7 @@ class CBaseTestNetParams : public CBaseChainParams
 public:
     CBaseTestNetParams()
     {
-        nRPCPort = 7229;
+        nRPCPort = 7329; // SMIB (Nexa: 7229)
         strDataDir = "testnet";
 
         strNetworkID = "testnet"; // Do not use the const string because of ctor execution order issues
@@ -144,7 +144,7 @@ public:
         base58Prefixes[EXT_PUBLIC_KEY] = {0x04, 0x35, 0x87, 0xCF};
         base58Prefixes[EXT_SECRET_KEY] = {0x04, 0x35, 0x83, 0x94};
         base58Prefixes[SCRIPT_TEMPLATE_ADDRESS] = std::vector<unsigned char>(1, 8);
-        cashaddrPrefix = "nexatest";
+        cashaddrPrefix = "smibtest"; // SMIB (Nexa: "nexatest")
     }
 };
 
@@ -169,7 +169,7 @@ class CBaseRegTestParams : public CBaseChainParams
 public:
     CBaseRegTestParams()
     {
-        nRPCPort = 18332;
+        nRPCPort = 18532; // SMIB (Nexa: 18332)
         strDataDir = "regtest";
 
         strNetworkID = "regtest"; // Do not use the const string because of ctor execution order issues
@@ -186,7 +186,7 @@ public:
         base58Prefixes[EXT_PUBLIC_KEY] = {0x04, 0x35, 0x87, 0xCF};
         base58Prefixes[EXT_SECRET_KEY] = {0x04, 0x35, 0x83, 0x94};
         base58Prefixes[SCRIPT_TEMPLATE_ADDRESS] = std::vector<unsigned char>(1, 8);
-        cashaddrPrefix = "nexareg";
+        cashaddrPrefix = "smibreg"; // SMIB (Nexa: "nexareg")
     }
 };
 
@@ -227,9 +227,9 @@ class CBaseNexaParams : public CBaseChainParams
 public:
     CBaseNexaParams()
     {
-        nRPCPort = 7227;
+        nRPCPort = 7327; // SMIB (Nexa: 7227)
 
-        strNetworkID = "nexa"; // Do not use the const string because of ctor execution order issues
+        strNetworkID = "smib"; // SMIB (Nexa: "nexa"). Do not use the const string because of ctor execution order issues
         nDefaultPort = NEXA_PORT;
         nPruneAfterHeight = 100000;
         fMiningRequiresPeers = true;

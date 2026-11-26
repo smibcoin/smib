@@ -146,8 +146,8 @@ std::string to_internal(const std::string &);
 
 } // namespace boost
 
-const char *const CONF_FILENAME = "nexa.conf";
-const char *const PID_FILENAME = "nexa.pid";
+const char *const CONF_FILENAME = "smib.conf"; // SMIB (Nexa: nexa.conf)
+const char *const PID_FILENAME = "smib.pid"; // SMIB (Nexa: nexa.pid)
 const char *const FORKS_CSV_FILENAME = "forks.csv"; // bip135 added
 // Application startup time (used for uptime calculation)
 const int64_t nStartupTime = GetTime();
