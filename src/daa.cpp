@@ -236,6 +236,26 @@ uint32_t GetNextASERTWorkRequired(const CBlockIndex *pindexPrev,
         return powLimit.GetCompact();
     }
 
+    // SMIB launch anchor: start ASERT at a chosen launch time and launch difficulty instead of at the
+    // genesis block's timestamp and (minimum) difficulty. See Consensus::Params::asertAnchorTime.
+    if (params.asertAnchorTime != 0)
+    {
+        // Block 1 is mined at exactly the launch difficulty.
+        if (pindexPrev->height() == 0)
+            return params.asertAnchorBits;
+        // Block 1 acts as the anchor block; its virtual parent is at asertAnchorTime. So block h is
+        // on schedule at asertAnchorTime + h * spacing:
+        //   exponent = (prevTime - anchorTime - spacing * prevHeight) / halfLife
+        // CalculateASERT computes (nTimeDiff - spacing * (nHeightDiff + 1)), hence nHeightDiff = prevHeight - 1.
+        // Blocks timestamped before the launch time get exponentially harder (no quiet pre-mining).
+        const arith_uint256 launchTarget = arith_uint256().SetCompact(params.asertAnchorBits);
+        const int64_t nTimeDiff = pindexPrev->GetBlockTime() - params.asertAnchorTime;
+        const int64_t nHeightDiff = pindexPrev->height() - 1;
+        return CalculateASERT(
+            launchTarget, params.nPowTargetSpacing, nTimeDiff, nHeightDiff, powLimit, params.nASERTHalfLife)
+            .GetCompact();
+    }
+
     // For nTimeDiff calculation, the timestamp of the parent to the anchor block is used,
     // as per the absolute formulation of ASERT.
     // This is somewhat counterintuitive since it is referred to as the anchor timestamp, but

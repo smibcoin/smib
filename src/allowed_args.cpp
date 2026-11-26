@@ -249,7 +249,10 @@ static void addChainSelectionOptions(AllowedArgs &allowedArgs)
         .addDebugArg("regtest", optionalBool,
             "Enter regression test mode, which uses a special chain in which blocks can be solved instantly. "
             "This is intended for regression testing tools and app development.")
-        .addArg("smib", optionalBool, _("Use SMIB main chain (default)"));
+        .addArg("smib", optionalBool, _("Use SMIB main chain (default)"))
+        .addDebugArg("testnetanchortime=<n>", requiredInt,
+            "SMIB testnet only: unix time at which ASERT starts at the launch difficulty "
+            "(every node of a private testnet must use the same value)");
 }
 
 static void addConfigurationLocationOptions(AllowedArgs &allowedArgs)

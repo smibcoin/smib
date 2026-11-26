@@ -418,15 +418,20 @@ public:
         consensus.powLimit = ArithToUint256(tmp);
         // consensus.powLimit = uint256S("00000fffffffffffffffffffffffffffffffffffffffffffffffffffffffffff");
         consensus.nPowTargetSpacing = 2 * 60;
-        consensus.fPowAllowMinDifficultyBlocks = true;
+        // SMIB: no min-difficulty exception on testnet, so testnet difficulty behaves like mainnet (Nexa: true)
+        consensus.fPowAllowMinDifficultyBlocks = false;
         consensus.fPowNoRetargeting = false;
         consensus.powAlgorithm = 1;
         consensus.initialSubsidy = 10 * 1000000 * COIN;
         consensus.coinbaseMaturity = COINBASE_MATURITY_TESTNET;
         // The half life for the ASERT DAA. For every (nASERTHalfLife) seconds behind schedule the blockchain gets,
         // difficulty is cut in half. Doubled if blocks are ahead of schedule.
-        // Two days (in seconds)
-        consensus.nASERTHalfLife = 2 * 24 * 60 * 60;
+        // SMIB: 2 hours (Nexa: 2 days). See CLAUDE.md "Launch-difficulty fix".
+        consensus.nASERTHalfLife = 2 * 60 * 60;
+        // SMIB launch anchor. Testnet launch time can be overridden per test run with -testnetanchortime=<unix time>
+        // (all testnet nodes must use the same value). Launch difficulty 27.94 = sized for ~1 GH/s.
+        consensus.asertAnchorTime = 1795658400; // 2026-11-26 01:20 UTC (first SMIB testnet run)
+        consensus.asertAnchorBits = 0x1c092996;
 
         // Height of the First block for which GTP > fork time (ie we culd start
         // accepting txns in the mempool according to the fork1 new rules
@@ -682,8 +687,12 @@ public:
         consensus.coinbaseMaturity = COINBASE_MATURITY;
         // The half life for the ASERT DAA. For every (nASERTHalfLife) seconds behind schedule the blockchain gets,
         // difficulty is cut in half. Doubled if blocks are ahead of schedule.
-        // Two days (in seconds)
-        consensus.nASERTHalfLife = 2 * 24 * 60 * 60;
+        // SMIB: 2 hours (Nexa: 2 days). See CLAUDE.md "Launch-difficulty fix".
+        consensus.nASERTHalfLife = 2 * 60 * 60;
+        // SMIB launch anchor: ASERT starts at this time and difficulty instead of genesis's.
+        // !!! PLACEHOLDER: set asertAnchorTime to the real public launch time before release !!!
+        consensus.asertAnchorTime = 1798761600; // 2027-01-01 00:00 UTC (placeholder)
+        consensus.asertAnchorBits = 0x1c00ea8f; // difficulty 279.4 = sized for ~10 GH/s at launch
 
         // Height of the First block for which GTP > fork time (ie we culd start
         // accepting txns in the mempool according to the fork1 new rules
@@ -783,6 +792,13 @@ void SelectParams(const std::string &network)
 {
     SelectBaseParams(network);
     pCurrentParams = &Params(network);
+    // SMIB: testnet-only override of the ASERT launch time, so each private test can "launch now".
+    if (network == CBaseChainParams::TESTNET)
+    {
+        int64_t anchorTime = GetArg("-testnetanchortime", (int64_t)0);
+        if (anchorTime > 0)
+            pCurrentParams->GetModifiableConsensus().asertAnchorTime = anchorTime;
+    }
 }
 
 

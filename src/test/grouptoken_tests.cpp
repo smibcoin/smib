@@ -928,7 +928,8 @@ void basicFunctionsTest(uint32_t scriptFlags)
 
         // check correct group to string encoding
         std::string addrAsStr(EncodeGroupToken(ret.associatedGroup, Params()));
-        BOOST_CHECK(addrAsStr == "nexa:tqqqqqqqqqqqqqqqqqqsqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqf0xf9lp4");
+        // SMIB prefix (Nexa: "nexa:tqqqqqqqqqqqqqqqqqqsqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqf0xf9lp4")
+        BOOST_CHECK(addrAsStr == "smib:tqqqqqqqqqqqqqqqqqqsqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqq82smhcnx");
     }
 
     { // check CGroupTokenID handling of subgroups

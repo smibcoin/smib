@@ -19,7 +19,7 @@ using namespace electrum;
 
 BOOST_FIXTURE_TEST_SUITE(rostrum_tests, BasicTestingSetup)
 
-static bool rostrum_args_has(const std::string &arg, const std::string &network = "nexa")
+static bool rostrum_args_has(const std::string &arg, const std::string &network = "smib") // SMIB (Nexa: "nexa")
 {
     const std::vector<std::string> args = rostrum_args(42, 24, network);
     return std::find(begin(args), end(args), arg) != end(args);
@@ -84,7 +84,7 @@ BOOST_AUTO_TEST_CASE(rawargs_verboseness)
 
 static void call_setter(std::unique_ptr<CExtversionMessage> &ver)
 {
-    constexpr char network[] = "nexa";
+    constexpr char network[] = "smib"; // SMIB (Nexa: "nexa")
     ver.reset(new CExtversionMessage);
     set_extversion_flags(*ver, network);
 }
@@ -141,7 +141,7 @@ BOOST_AUTO_TEST_CASE(electrum_extversion)
 
     try
     {
-        electrum::ElectrumServer::Instance().Start(BaseParams().RPCPort(), GetListenPort(), "nexa");
+        electrum::ElectrumServer::Instance().Start(BaseParams().RPCPort(), GetListenPort(), "smib"); // SMIB (Nexa: "nexa")
         sleep(2);
         call_setter(ver);
         BOOST_CHECK_EQUAL(PORT, ver->as_u64c(XVer::BU_ELECTRUM_SERVER_PORT_TCP));

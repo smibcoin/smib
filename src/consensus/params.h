@@ -148,6 +148,17 @@ struct Params
     // It is recommended on test networks to anchor at block 2 because ASERT uses time of the anchor's parent.
     uint64_t nASERTAnchorAt = 0;
 
+    /**
+     * SMIB launch anchor for ASERT. When asertAnchorTime != 0, ASERT ignores the genesis block's
+     * timestamp and bits and instead:
+     *   - block 1 must have asertAnchorBits (the launch difficulty), and
+     *   - block h (h >= 2) is scheduled for asertAnchorTime + h * nPowTargetSpacing, with
+     *     asertAnchorBits as the on-schedule target.
+     * 0 = off (original Nexa behaviour: anchor at genesis).
+     */
+    int64_t asertAnchorTime = 0;
+    uint32_t asertAnchorBits = 0;
+
     /** Fork activation time */
     uint64_t nextForkActivationTime;
 

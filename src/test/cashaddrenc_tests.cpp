@@ -372,7 +372,8 @@ BOOST_AUTO_TEST_CASE(test_addresses)
     {
         std::vector<std::vector<uint8_t> > hash{ParseHex("deabc3430515c6585e4db9b51eed7881972057fa")};
         const CChainParams params = Params(CBaseChainParams::REGTEST);
-        std::vector<std::string> pubkey = {"nexareg:qr02hs6rq52uvkz7fkum28hd0zqewgzhlgeakv8hkz"};
+        // SMIB prefix (Nexa: "nexareg:qr02hs6rq52uvkz7fkum28hd0zqewgzhlgeakv8hkz")
+        std::vector<std::string> pubkey = {"smibreg:qr02hs6rq52uvkz7fkum28hd0zqewgzhlgrld6ly54"};
         for (size_t i = 0; i < hash.size(); ++i)
         {
             const CTxDestination dstKey = CKeyID(uint160(hash[i]));
@@ -388,7 +389,8 @@ BOOST_AUTO_TEST_CASE(test_addresses)
     {
         std::vector<std::vector<uint8_t> > hash{ParseHex("775ebf6694518d925139b2ae42147fc57539ca00")};
         const CChainParams params = Params(CBaseChainParams::TESTNET);
-        std::vector<std::string> pubkey = {"nexatest:qpm4a0mxj3gcmyj38xe2uss50lzh2ww2qq36a79aj6"};
+        // SMIB prefix (Nexa: "nexatest:qpm4a0mxj3gcmyj38xe2uss50lzh2ww2qq36a79aj6")
+        std::vector<std::string> pubkey = {"smibtest:qpm4a0mxj3gcmyj38xe2uss50lzh2ww2qq2xqwacuq"};
         for (size_t i = 0; i < hash.size(); ++i)
         {
             const CTxDestination dstKey = CKeyID(uint160(hash[i]));

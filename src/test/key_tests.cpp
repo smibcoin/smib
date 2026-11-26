@@ -343,7 +343,8 @@ BOOST_AUTO_TEST_CASE(key_test1)
     }
 
     // test ECDSA DER signature verification
-    std::string strAddr = "nqtsq5g5507g8lmp3dl458hzwzty6sq6zsttqq2n36eel304";
+    // SMIB: same key, checksum recomputed for the "smib" prefix (Nexa: "nqtsq5g5507g8lmp3dl458hzwzty6sq6zsttqq2n36eel304")
+    std::string strAddr = "nqtsq5g5507g8lmp3dl458hzwzty6sq6zsttqq2n6tpfkjxr";
     CTxDestination destination = DecodeDestination(strAddr, Params(CBaseChainParams::NEXA));
     BOOST_CHECK(IsValidDestination(destination) == true);
 
