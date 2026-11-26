@@ -24,6 +24,10 @@ How it works
     notify "clean" is a JSON boolean (not the string "true"); messages carry
     "jsonrpc": "2.0"; difficulty units match nexad's getblockchaininfo
     "difficulty" (Bitcoin-style, diff 1 ~ 2^32 hashes).
+  * Solo mode (default): share difficulty is never below the current block
+    difficulty, so every share is a real block candidate. (nexad discards a
+    candidate after ANY submission, so easier shares would cause constant job
+    churn and stale shares, losing blocks.) --pool-mode turns this off.
   * Share difficulty: the Echelon spec does not define the units, so the bridge
     adjusts it ("vardiff") until each miner submits about once every
     --share-interval seconds. On a young chain (block difficulty below the share
@@ -44,6 +48,14 @@ import time
 import urllib.request
 
 log = logging.getLogger("bridge")
+
+DIFF1_TARGET = 0xFFFF * 2**208  # Bitcoin-style difficulty-1 target; matches nexad's "difficulty"
+
+
+def bits_to_difficulty(bits):
+    size, mant = bits >> 24, bits & 0x7FFFFF
+    target = mant >> (8 * (3 - size)) if size <= 3 else mant << (8 * (size - 3))
+    return DIFF1_TARGET / target if target else float("inf")
 
 
 class Node:
@@ -89,6 +101,7 @@ class Bridge:
         self.job_counter = 0
         self.extranonce_counter = 0
         self.refresh_event = asyncio.Event()
+        self.block_diff = 0.0      # difficulty of the current job's nBits (same units as share difficulty)
         self.stats = {"shares": 0, "blocks": 0, "rejected": 0, "stale": 0}
 
     # ---------- node side ----------
@@ -105,6 +118,7 @@ class Bridge:
         if not force and cand["headerCommitment"] == self.commitment:
             return
         self.commitment = cand["headerCommitment"]
+        self.block_diff = bits_to_difficulty(int(cand["nBits"], 16))
         self.job_counter += 1
         job_id = f"{self.job_counter:x}"
         self.jobs[job_id] = cand["id"]
@@ -186,7 +200,8 @@ class Client:
         peer = writer.get_extra_info("peername")
         self.name = f"{peer[0]}:{peer[1]}" if peer else "?"
         self.extranonce = bridge.new_extranonce()
-        self.difficulty = bridge.args.start_diff
+        self.difficulty = bridge.args.start_diff   # vardiff's own value
+        self.sent_diff = None                       # what the miner was last told
         self.window_start = time.time()
         self.window_shares = 0
         self.subscribed = False
@@ -197,13 +212,28 @@ class Client:
         log.debug("-> %s %s", self.name, line.strip())
         self.writer.write(line.encode())
 
+    def effective_diff(self):
+        # Solo mode: never ask for shares easier than a block. Every share is then a real block
+        # candidate, so nexad never discards work for a non-block share (no job churn, no stale shares).
+        # vardiff still acts as a floor that throttles a chain sitting at a tiny difficulty.
+        if self.bridge.args.pool_mode:
+            return self.difficulty
+        return max(self.difficulty, self.bridge.block_diff)
+
+    def push_diff(self):
+        eff = self.effective_diff()
+        if self.sent_diff is None or abs(eff - self.sent_diff) > 1e-12 * max(eff, 1):
+            self.sent_diff = eff
+            self.send({"id": None, "method": "mining.set_difficulty", "params": [eff]})
+
     def notify_job(self, job):
         if self.subscribed:
+            self.push_diff()
             self.send({"id": None, "method": "mining.notify", "params": job})
 
     def set_difficulty(self, d):
         self.difficulty = d
-        self.send({"id": None, "method": "mining.set_difficulty", "params": [d]})
+        self.push_diff()
 
     def vardiff(self):
         """Every --retarget seconds, scale share difficulty toward one share per --share-interval seconds."""
@@ -216,10 +246,12 @@ class Client:
         factor = 0.25 if rate == 0 else max(0.25, min(4.0, rate / want))
         if not (0.8 < factor < 1.25):
             new = max(a.min_diff, self.difficulty * factor)
-            log.info("vardiff %s: %.2f shares/min -> difficulty %.6g -> %.6g", self.name, rate * 60, self.difficulty, new)
+            before = self.sent_diff
             self.set_difficulty(new)
-            if self.bridge.job:
-                self.notify_job(self.bridge.job)
+            if self.sent_diff != before:  # only disturb the miner if its share difficulty really changed
+                log.info("vardiff %s: %.2f shares/min -> share difficulty %.6g", self.name, rate * 60, self.sent_diff)
+                if self.bridge.job:
+                    self.notify_job(self.bridge.job)
         self.window_start, self.window_shares = time.time(), 0
 
     async def handle(self, msg):
@@ -227,9 +259,9 @@ class Client:
         if method == "mining.subscribe":
             self.subscribed = True
             log.info("%s subscribed (agent %s), extranonce %s", self.name, params[0] if params else "?", self.extranonce)
-            self.send({"id": mid, "result": [[["mining.set_difficulty", self.difficulty], ["mining.notify", self.extranonce]],
+            self.send({"id": mid, "result": [[["mining.set_difficulty", self.effective_diff()], ["mining.notify", self.extranonce]],
                                              self.extranonce, 8], "error": None})
-            self.set_difficulty(self.difficulty)
+            self.push_diff()
             if self.bridge.job:
                 self.notify_job(self.bridge.job)
         elif method == "mining.authorize":
@@ -311,6 +343,9 @@ async def main():
     p.add_argument("--share-interval", type=float, default=10, help="target seconds between shares per miner")
     p.add_argument("--retarget", type=float, default=30, help="seconds between vardiff adjustments")
     p.add_argument("--poll", type=float, default=2, help="seconds between new-work checks")
+    p.add_argument("--pool-mode", action="store_true",
+                   help="let share difficulty go below block difficulty (vardiff only). Default is solo mode: "
+                        "share difficulty >= block difficulty, so every share is a block candidate")
     p.add_argument("--debug", action="store_true", help="log every stratum message")
     args = p.parse_args()
 
