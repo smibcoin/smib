@@ -274,6 +274,20 @@ server {
     return 444;
 }
 EOF
+  # Same for HTTPS once a certificate exists (otherwise https://<bare IP> would show the first site).
+  # nginx 1.18 (Ubuntu 22.04) has no ssl_reject_handshake, so it presents our certificate and closes.
+  if [ -f "/etc/letsencrypt/live/pool.$DOMAIN/fullchain.pem" ]; then
+    cat <<EOF
+server {
+    listen 443 ssl default_server;
+    listen [::]:443 ssl default_server;
+    server_name _;
+    ssl_certificate /etc/letsencrypt/live/pool.$DOMAIN/fullchain.pem;
+    ssl_certificate_key /etc/letsencrypt/live/pool.$DOMAIN/privkey.pem;
+    return 444;
+}
+EOF
+  fi
 } > /etc/nginx/sites-available/smib
 ln -sf /etc/nginx/sites-available/smib /etc/nginx/sites-enabled/smib
 rm -f /etc/nginx/sites-enabled/default
@@ -342,9 +356,15 @@ else
   done
   as_smib "SMIB_SERVICE_CONF=~/.smib/service.conf ~/nexa/contrib/smib-bridge/smib-service.sh status" | sed -n '1,12p'
   check() { if eval "$2" >/dev/null 2>&1; then echo "  ok    $1"; else echo "  FAIL  $1"; WARNINGS+=("check failed: $1"); fi; }
-  check "pool site via nginx (pool.$DOMAIN)" "curl -fs -H 'Host: pool.$DOMAIN' http://127.0.0.1/ | grep -q 'SMIB pool'"
-  check "explorer via nginx (explorer.$DOMAIN)" "curl -fs -H 'Host: explorer.$DOMAIN' http://127.0.0.1/ | grep -qi 'explorer'"
-  check "unknown host names are refused" "! curl -fs -H 'Host: other.example' http://127.0.0.1/"
+  # --resolve: talk to this server for both http and https (follows the HTTPS redirect once certificates exist)
+  R="--resolve pool.$DOMAIN:80:127.0.0.1 --resolve pool.$DOMAIN:443:127.0.0.1 --resolve explorer.$DOMAIN:80:127.0.0.1 --resolve explorer.$DOMAIN:443:127.0.0.1"
+  check "pool site via nginx (pool.$DOMAIN)" "curl -fsL $R http://pool.$DOMAIN/ | grep -q 'SMIB pool'"
+  check "explorer via nginx (explorer.$DOMAIN)" "curl -fsL $R http://explorer.$DOMAIN/ | grep -qi 'explorer'"
+  check "unknown host names are refused (http)" "! curl -fs -H 'Host: other.example' http://127.0.0.1/"
+  if [ -d "/etc/letsencrypt/live/pool.$DOMAIN" ]; then
+    check "HTTPS certificate valid (pool.$DOMAIN)" "curl -fs $R https://pool.$DOMAIN/ -o /dev/null"
+    check "unknown host names are refused (https)" "! curl -fsk https://127.0.0.1/"
+  fi
   check "stratum port 7350 open" "timeout 3 bash -c '</dev/tcp/127.0.0.1/7350'"
   check "DNS seeder answers (seed.$DOMAIN on 5353)" "dig +short +time=2 +tries=1 @127.0.0.1 -p 5353 seed.$DOMAIN NS | grep -q seed-ns"
   check "explorer/pool not exposed directly" "! ss -ltn | grep -E '0.0.0.0:(7351|7352) '"
