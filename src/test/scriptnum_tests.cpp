@@ -1264,6 +1264,10 @@ BOOST_AUTO_TEST_CASE(fork1_bignum_extended_opcodes_integer_semantics)
 
 BOOST_AUTO_TEST_CASE(abs_test)
 {
+    // SMIB: the 2-minute cap below reads GetTimeMillis(), which returns a frozen value if an
+    // earlier test left mock time set. On Windows rand() only reaches 32767, so without the cap
+    // the loop would run for days. Clear mock time so the cap works.
+    SetMockTime(0);
     // check min
     long long a = std::numeric_limits<long long>::min();
     auto sn = CScriptNum::fromInt(a);

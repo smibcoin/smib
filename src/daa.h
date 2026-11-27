@@ -19,7 +19,7 @@ class arith_uint256;
 /* Solve this block.  Not for performance use. The function modifies the nonce but does not change its size.
    NOTE: if nonce size is 0 or small, there may be no solution ever found!
  */
-bool MineBlock(CBlockHeader &blockHeader, unsigned long int tries, const Consensus::Params &cparams);
+bool MineBlock(CBlockHeader &blockHeader, uint64_t tries,const Consensus::Params &cparams);
 
 /**
  * Return the largest target whose idealized work is at least the requested work.

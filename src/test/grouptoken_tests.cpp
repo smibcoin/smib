@@ -1479,7 +1479,7 @@ static bool tryBlock(const std::vector<CMutableTransaction> &txns,
     std::sort(pblock->vtx.begin() + 1, pblock->vtx.end(), NumericallyLessTxHashComparator());
     pblock->UpdateHeader(); // make sure the size field is properly calculated
     pblock->nonce.resize(7); // Try weird sizes
-    bool worked = MineBlock(*pblock, 1UL << (7 * 8), chainparams.GetConsensus());
+    bool worked = MineBlock(*pblock, 1ULL << (7 * 8), chainparams.GetConsensus());
     assert(worked);
 
     bool ret;

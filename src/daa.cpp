@@ -524,7 +524,7 @@ arith_uint256 GetNextNonTailstormBlockTarget(const CBlockIndex *pindexPrev,
     return tmp;
 }
 
-bool MineBlock(CBlockHeader &blockHeader, unsigned long int tries, const Consensus::Params &cparams)
+bool MineBlock(CBlockHeader &blockHeader, uint64_t tries,const Consensus::Params &cparams)
 {
     assert(blockHeader.size != 0); // Size must be properly calculated before we can figure out the hash
     uint64_t count = 0;

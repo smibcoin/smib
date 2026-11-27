@@ -71,7 +71,7 @@ static CBlock TestBlock()
     assert(!mutated);
     block.UpdateHeader(); // make sure the size field is properly calculated
     block.nonce.resize(5);
-    bool worked = MineBlock(block, 1UL<<(5*8), Params().GetConsensus());
+    bool worked = MineBlock(block, 1ULL<<(5*8), Params().GetConsensus());
     assert(worked);
     return block;
 }
