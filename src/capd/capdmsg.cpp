@@ -207,10 +207,12 @@ bool CapdMsg::Solve(long int time)
             }
             count++;
         }
+        if (solved) // SMIB: was missing, so a 3-byte solution was overwritten by the 4-byte search
+            break;
 
         count = 0;
         nonce.resize(4);
-        while (count < 256UL * 256UL * 256UL * 256UL)
+        while (count < 256ULL * 256ULL * 256ULL * 256ULL) // SMIB: 256UL^4 overflows to 0 on Windows (32-bit long)
         {
             nonce[0] = count & 255;
             nonce[1] = count >> 8;
