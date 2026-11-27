@@ -9,6 +9,7 @@
 #include "zmq/zmqnotificationinterface.h"
 #include "zmq/zmqpublishnotifier.h"
 
+#include <boost/filesystem.hpp>
 #include <boost/test/unit_test.hpp>
 #include <cerrno>
 #include <cstdio>
@@ -219,7 +220,14 @@ BOOST_AUTO_TEST_CASE(disabled_endpoint_is_logged_once)
     const bool fConsole = fPrintToConsole, fDebugLog = fPrintToDebugLog;
     const uint64_t categories = Logging::categoriesEnabled;
     Logging::LogToggleCategory(ZMQ, false);
+#ifdef WIN32
+    // SMIB: tmpfile() on Windows creates its file in the root of C:\, which needs admin rights.
+    const boost::filesystem::path logPath =
+        boost::filesystem::temp_directory_path() / boost::filesystem::unique_path("smib-zmq-log-%%%%%%%%.txt");
+    FILE *log = fopen(logPath.string().c_str(), "w+b");
+#else
     FILE *log = tmpfile();
+#endif
     BOOST_REQUIRE(log);
     fflush(stdout);
     const int savedStdout = dup(STDOUT_FILENO);
@@ -253,6 +261,9 @@ BOOST_AUTO_TEST_CASE(disabled_endpoint_is_logged_once)
     for (size_t n; (n = fread(buf, 1, sizeof(buf), log)) > 0;)
         output.append(buf, n);
     fclose(log);
+#ifdef WIN32
+    boost::filesystem::remove(logPath);
+#endif
     auto count = [&](const std::string &text)
     {
         size_t found = 0;
