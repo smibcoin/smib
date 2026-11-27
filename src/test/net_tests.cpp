@@ -623,6 +623,8 @@ BOOST_AUTO_TEST_CASE(cnetaddr_unserialize_v2)
 
 BOOST_AUTO_TEST_CASE(test_userAgent)
 {
+    // SMIB: util_tests leaves -uacomment values set; clear them so this test passes in any order.
+    mapMultiArgs.erase("-uacomment");
     const std::vector<std::string> uacomments{"A very nice comment"};
     int temp = 0;
     int *ptemp = &temp;
