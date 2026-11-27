@@ -170,17 +170,23 @@ echo "OK"
 # ---------------------------------------------------------------- 7. launch-difficulty check
 step "7. launch difficulty with faked clocks (two connected nodes)"
 cand_bits() {  # $1 = faked unix time; prints block-1 nBits from getminingcandidate
-  local ft="@$1"
-  rm -rf "$D1"/* "$D2"/* 2>/dev/null
-  faketime -f "$ft" src/smibd -datadir="$D1" -rpcport=17501 -port=17511 -bind=127.0.0.1 -listen=1 -dnsseed=0 -connect=127.0.0.1:17512 -daemon >/dev/null
-  faketime -f "$ft" src/smibd -datadir="$D2" -rpcport=17502 -port=17512 -bind=127.0.0.1 -listen=1 -dnsseed=0 -connect=127.0.0.1:17511 -daemon >/dev/null
+  local ft
+  ft="$(date -u -d @"$1" '+%F %T')"  # faketime starts the clock at this UTC time and lets it run
+  mkdir -p "$D1" "$D2"; rm -rf "${D1:?}"/* "${D2:?}"/* 2>/dev/null
+  # Not -daemon: under faketime the daemon fork never completes. Run them as background jobs instead.
+  TZ=UTC faketime "$ft" src/smibd -datadir="$D1" -rpcport=17501 -port=17511 -bind=127.0.0.1 -listen=1 -dnsseed=0 -connect=127.0.0.1:17512 >/dev/null 2>&1 &
+  local p1=$!
+  TZ=UTC faketime "$ft" src/smibd -datadir="$D2" -rpcport=17502 -port=17512 -bind=127.0.0.1 -listen=1 -dnsseed=0 -connect=127.0.0.1:17511 >/dev/null 2>&1 &
+  local p2=$!
   local out=""
-  for i in $(seq 1 90); do
+  for i in $(seq 1 120); do
     out=$(src/smib-cli -datadir="$D1" -rpcport=17501 getminingcandidate 2>/dev/null) && break
     sleep 1
   done
   src/smib-cli -datadir="$D1" -rpcport=17501 stop >/dev/null 2>&1; src/smib-cli -datadir="$D2" -rpcport=17502 stop >/dev/null 2>&1
-  sleep 4
+  # $p1/$p2 are the faketime wrappers; wait for the smibd processes themselves (found by their temp data dirs)
+  for i in $(seq 1 60); do pgrep -f -- "-datadir=($D1|$D2) " >/dev/null || break; sleep 1; done
+  pkill -9 -f -- "-datadir=($D1|$D2) " 2>/dev/null; wait $p1 $p2 2>/dev/null; sleep 1
   echo "$out" | python3 -c 'import json,sys
 d=json.load(sys.stdin)
 b=d.get("nBits", d.get("nbits", d.get("bits")))
