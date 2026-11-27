@@ -232,6 +232,7 @@ NEXA_QT_H = \
   qt/sendcoinsdialog.h \
   qt/sendcoinsentry.h \
   qt/signverifymessagedialog.h \
+  qt/smibtheme.h \
   qt/splashscreen.h \
   qt/tokendescdialog.h \
   qt/tokendisplaydialog.h \
@@ -331,6 +332,7 @@ NEXA_QT_CPP = \
   qt/qvalidatedlineedit.cpp \
   qt/qvaluecombobox.cpp \
   qt/rpcconsole.cpp \
+  qt/smibtheme.cpp \
   qt/splashscreen.cpp \
   qt/trafficgraphwidget.cpp \
   qt/transactiongraphwidget.cpp \

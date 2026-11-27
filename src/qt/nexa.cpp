@@ -18,6 +18,7 @@
 #include "nexagui.h"
 #include "optionsmodel.h"
 #include "platformstyle.h"
+#include "smibtheme.h"
 #include "splashscreen.h"
 #include "unlimitedmodel.h" // BU
 #include "utilitydialog.h"
@@ -687,6 +688,9 @@ int main(int argc, char *argv[])
     // interfere with each other
     QApplication::setApplicationName(QAPP_APP_NAME);
     GUIUtil::SubstituteFonts(GetLangTerritory());
+    // SMIB look (navy and gold), before the first window (the intro dialog). Command line only here;
+    // the config file is read below and can still turn it off.
+    SmibTheme::Apply(app, GetBoolArg("-smibtheme", true));
 
     /// 5. Initialization of translations, so that intro dialog is in user's language
     // Now that QSettings are accessible, initialize translations
@@ -737,6 +741,9 @@ int main(int argc, char *argv[])
             QObject::tr("Error: Cannot parse configuration file: %1. Only use key=value syntax.").arg(e.what()));
         return EXIT_FAILURE;
     }
+
+    // smibtheme=0 in the config file (icon colours below depend on the theme)
+    SmibTheme::Apply(app, GetBoolArg("-smibtheme", true));
 
     // UI per-platform customization
     app.createPlatformStyle();

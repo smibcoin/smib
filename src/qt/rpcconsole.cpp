@@ -8,6 +8,7 @@
 #endif
 
 #include "rpcconsole.h"
+#include "smibtheme.h"
 #include "ui_debugwindow.h"
 
 #include "bantablemodel.h"
@@ -603,10 +604,10 @@ void RPCConsole::clear(bool clearHistory)
         QString("table { }"
                 "td.time { color: #808080; font-size: %2; padding-top: 3px; } "
                 "td.message { font-family: %1; font-size: %2; white-space:pre-wrap; } "
-                "td.cmd-request { color: #006060; } "
+                "td.cmd-request { color: %3; } "
                 "td.cmd-error { color: red; } "
-                "b { color: #006060; } ")
-            .arg(fixedFontInfo.family(), QString("%1pt").arg(consoleFontSize)));
+                "b { color: %3; } ")
+            .arg(fixedFontInfo.family(), QString("%1pt").arg(consoleFontSize), SmibTheme::AccentColor()));
 
     message(CMD_REPLY,
         (tr("Welcome to the %1 RPC console.").arg(tr(PACKAGE_NAME)) + "<br>" +

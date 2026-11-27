@@ -6,6 +6,11 @@
 #ifndef NEXA_QT_GUICONSTANTS_H
 #define NEXA_QT_GUICONSTANTS_H
 
+namespace SmibTheme
+{
+bool Active(); // smibtheme.h (declared here so non-Qt code can include this file); used by COLOR_NEGATIVE
+}
+
 /* Milliseconds between model updates */
 static const int MODEL_UPDATE_DELAY1 = 500;
 static const int MODEL_UPDATE_DELAY2 = 5000;
@@ -32,12 +37,12 @@ static const std::string DEFAULT_UIPLATFORM =
 
 
 /* Invalid field background style */
-#define STYLE_INVALID "background:#FF8080"
+#define STYLE_INVALID "background:#FF8080; color:#1A1A1A"
 
 /* Transaction list -- unconfirmed transaction */
 #define COLOR_UNCONFIRMED QColor(128, 128, 128)
 /* Transaction list -- negative amount */
-#define COLOR_NEGATIVE QColor(255, 0, 0)
+#define COLOR_NEGATIVE (SmibTheme::Active() ? QColor(255, 123, 123) : QColor(255, 0, 0))
 /* Transaction list -- bare address (without label) */
 #define COLOR_BAREADDRESS QColor(140, 140, 140)
 /* Transaction list -- TX status decoration - open until date */

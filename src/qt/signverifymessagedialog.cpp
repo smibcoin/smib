@@ -8,6 +8,7 @@
 
 #include "addressbookpage.h"
 #include "guiutil.h"
+#include "smibtheme.h"
 #include "platformstyle.h"
 #include "walletmodel.h"
 
@@ -120,7 +121,7 @@ void SignVerifyMessageDialog::on_signMessageButton_SM_clicked()
     UniValue sig;
     if (SignMessage(params, sig, error))
     {
-        ui->statusLabel_SM->setStyleSheet("QLabel { color: green; }");
+        ui->statusLabel_SM->setStyleSheet(QString("QLabel { color: %1; }").arg(SmibTheme::OkColor()));
         ui->statusLabel_SM->setText(QString("<nobr>") + tr("Message signed.") + QString("</nobr>"));
         ui->signatureOut_SM->setText(QString::fromStdString(sig.get_str()));
     }
@@ -169,7 +170,7 @@ void SignVerifyMessageDialog::on_verifyMessageButton_VM_clicked()
     std::string error = "";
     if (VerifyMessage(params, error))
     {
-        ui->statusLabel_VM->setStyleSheet("QLabel { color: green; }");
+        ui->statusLabel_VM->setStyleSheet(QString("QLabel { color: %1; }").arg(SmibTheme::OkColor()));
         ui->statusLabel_VM->setText(QString("<nobr>") + tr("Message verified.") + QString("</nobr>"));
     }
     else

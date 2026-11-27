@@ -6,6 +6,7 @@
 #include "platformstyle.h"
 
 #include "guiconstants.h"
+#include "smibtheme.h"
 
 #include <QApplication>
 #include <QColor>
@@ -124,8 +125,9 @@ const PlatformStyle *PlatformStyle::instantiate(const QString &platformId)
     {
         if (platformId == platform_styles[x].platformId)
         {
+            // SMIB theme: always colour the single-colour icons (gold), or the dark ones vanish on navy.
             return new PlatformStyle(platform_styles[x].platformId, platform_styles[x].imagesOnButtons,
-                platform_styles[x].colorizeIcons, platform_styles[x].useExtraSpacing);
+                platform_styles[x].colorizeIcons || SmibTheme::Active(), platform_styles[x].useExtraSpacing);
         }
     }
     return 0;

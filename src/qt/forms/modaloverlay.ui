@@ -50,9 +50,9 @@
       <item>
        <widget class="QWidget" name="contentWidget" native="true">
         <property name="styleSheet">
-         <string notr="true">#contentWidget { background: rgba(255,255,255,240); border-radius: 6px; }
+         <string notr="true">#contentWidget { background: #18305A; border: 1px solid #2C5395; border-top: 3px solid #C9A227; border-radius: 8px; }
 
-QLabel { color: rgb(40,40,40);  }</string>
+QLabel { color: #E8ECF4;  }</string>
         </property>
         <layout class="QVBoxLayout" name="verticalLayoutSub" stretch="1,0,0,0">
          <property name="spacing">

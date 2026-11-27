@@ -853,14 +853,14 @@ void SendCoinsDialog::coinControlChangeEdited(const QString &text)
                 else
                 {
                     ui->lineEditCoinControlChange->setText("");
-                    ui->labelCoinControlChangeLabel->setStyleSheet("QLabel{color:black;}");
+                    ui->labelCoinControlChangeLabel->setStyleSheet(""); // normal text colour (was black: unreadable on the SMIB theme)
                     ui->labelCoinControlChangeLabel->setText("");
                 }
             }
             else
             {
                 // Known change address
-                ui->labelCoinControlChangeLabel->setStyleSheet("QLabel{color:black;}");
+                ui->labelCoinControlChangeLabel->setStyleSheet(""); // normal text colour (was black: unreadable on the SMIB theme)
 
                 // Query label
                 QString associatedLabel = model->getAddressTableModel()->labelForAddress(text);

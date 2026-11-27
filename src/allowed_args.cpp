@@ -635,6 +635,8 @@ static void addUiOptions(AllowedArgs &allowedArgs)
         .addArg(
             "splash", optionalBool, strprintf(_("Show splash screen on startup (default: %u)"), DEFAULT_SPLASHSCREEN))
         .addArg("resetguisettings", optionalBool, _("Reset all settings changes made over the GUI"))
+        .addArg("smibtheme", optionalBool,
+            _("Use the SMIB navy and gold look (default: 1); 0 keeps the operating system's own look"))
         .addDebugArg("uiplatform=<platform>", requiredStr,
             strprintf("Select platform to customize UI for (one of windows, macosx, other; default: %s)",
                 DEFAULT_UIPLATFORM));
