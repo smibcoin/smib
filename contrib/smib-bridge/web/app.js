@@ -1,0 +1,258 @@
+// SMIB pool site. Talks only to this pool's own /api/*. All data is inserted as text (never as HTML).
+"use strict";
+(function () {
+  const $ = (id) => document.getElementById(id);
+  const ADDRESS = /^(smib|smibtest|smibreg):[02-9ac-hj-np-z]{20,120}$/;
+  const RIG = /[^A-Za-z0-9_-]/g;
+  const SVGNS = "http://www.w3.org/2000/svg";
+  const state = { pool: null, hashrate: null, range: 6, miner: null, address: null };
+
+  // ---------------------------------------------------------------- formatting
+  function rate(h) {
+    h = Number(h) || 0;
+    const u = ["H/s", "kH/s", "MH/s", "GH/s", "TH/s", "PH/s"];
+    let i = 0;
+    while (h >= 1000 && i < u.length - 1) { h /= 1000; i++; }
+    return (h >= 100 ? h.toFixed(0) : h.toFixed(h >= 10 ? 1 : 2)) + " " + u[i];
+  }
+  function num(x, d) { return (Number(x) || 0).toLocaleString(undefined, { minimumFractionDigits: d || 0, maximumFractionDigits: d || 0 }); }
+  function smib(x) { return num(x, 2); }
+  function dur(s) {
+    s = Math.max(0, Math.round(s));
+    if (s < 90) return s + " s";
+    if (s < 5400) return Math.round(s / 60) + " min";
+    if (s < 172800) return (s / 3600).toFixed(1) + " h";
+    return Math.round(s / 86400) + " days";
+  }
+  function ago(t) { return t ? dur(Date.now() / 1000 - t) + " ago" : "never"; }
+  function pct(x) { return x == null ? "–" : num(Math.round(x * 100)) + "%"; }
+  function diff(d) { d = Number(d) || 0; return d >= 1000 ? num(d) : d >= 1 ? d.toFixed(2) : d.toPrecision(3); }
+  function text(id, v) { $(id).textContent = v; }
+  function cell(row, v, cls) { const td = document.createElement("td"); td.textContent = v; if (cls) td.className = cls; row.appendChild(td); return td; }
+  function pill(td, label, cls) { const s = document.createElement("span"); s.className = "pill " + (cls || ""); s.textContent = label; td.appendChild(s); }
+  function safeUrl(u) { return /^https:\/\/[A-Za-z0-9.-]+(\/[^\s"<>]*)?$/.test(u || "") ? u : null; }
+  function storeGet(k) { try { return localStorage.getItem(k); } catch (e) { return null; } }
+  function storeSet(k, v) { try { v == null ? localStorage.removeItem(k) : localStorage.setItem(k, v); } catch (e) { /* private mode */ } }
+
+  async function api(path) {
+    const ctl = new AbortController();
+    const t = setTimeout(() => ctl.abort(), 10000);
+    try {
+      const r = await fetch(path, { signal: ctl.signal, cache: "no-store" });
+      if (!r.ok) throw new Error("HTTP " + r.status);
+      return await r.json();
+    } finally { clearTimeout(t); }
+  }
+  function live(ok) {
+    $("live").className = "live " + (ok ? "ok" : "bad");
+    text("live-text", ok ? "live" : "can't reach the pool");
+  }
+
+  // ---------------------------------------------------------------- chart
+  function chart(svg, points, opts) {
+    while (svg.firstChild) svg.removeChild(svg.firstChild);
+    const W = 700, H = Number(svg.getAttribute("viewBox").split(" ")[3]), pad = 6;
+    if (!points.length) {
+      const t = document.createElementNS(SVGNS, "text");
+      t.setAttribute("x", W / 2); t.setAttribute("y", H / 2); t.setAttribute("text-anchor", "middle");
+      t.setAttribute("fill", "#A9B6CE"); t.setAttribute("font-size", "14"); t.textContent = "No data yet";
+      svg.appendChild(t); return;
+    }
+    const max = Math.max(1, ...points.map((p) => p[1])) * 1.15;
+    const t0 = points[0][0], t1 = points[points.length - 1][0] || t0 + 1;
+    const x = (t) => pad + (t1 === t0 ? W / 2 : (t - t0) / (t1 - t0) * (W - 2 * pad));
+    const y = (v) => H - pad - v / max * (H - 2 * pad);
+    for (let i = 1; i < 4; i++) {
+      const g = document.createElementNS(SVGNS, "line");
+      g.setAttribute("x1", 0); g.setAttribute("x2", W); g.setAttribute("y1", H * i / 4); g.setAttribute("y2", H * i / 4);
+      g.setAttribute("stroke", "rgba(255,255,255,0.07)"); svg.appendChild(g);
+    }
+    const line = points.map((p) => x(p[0]).toFixed(1) + "," + y(p[1]).toFixed(1)).join(" ");
+    const area = document.createElementNS(SVGNS, "polygon");
+    area.setAttribute("points", x(t0) + "," + (H - pad) + " " + line + " " + x(t1) + "," + (H - pad));
+    area.setAttribute("fill", "rgba(201,162,39,0.15)"); svg.appendChild(area);
+    const pl = document.createElementNS(SVGNS, "polyline");
+    pl.setAttribute("points", line); pl.setAttribute("fill", "none"); pl.setAttribute("stroke", "#C9A227");
+    pl.setAttribute("stroke-width", "2"); pl.setAttribute("vector-effect", "non-scaling-stroke"); svg.appendChild(pl);
+    const lab = document.createElementNS(SVGNS, "text");
+    lab.setAttribute("x", W - 4); lab.setAttribute("y", 14); lab.setAttribute("text-anchor", "end");
+    lab.setAttribute("fill", "#A9B6CE"); lab.setAttribute("font-size", "12"); lab.textContent = "peak " + rate(max / 1.15);
+    svg.appendChild(lab);
+    if (opts && opts.tip) {
+      svg.onmousemove = (ev) => {
+        const r = svg.getBoundingClientRect();
+        const fx = (ev.clientX - r.left) / r.width;
+        const i = Math.max(0, Math.min(points.length - 1, Math.round(fx * (points.length - 1))));
+        const p = points[i], tip = opts.tip;
+        tip.hidden = false;
+        tip.textContent = new Date(p[0] * 1000).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }) + "  " + rate(p[1]);
+        tip.style.left = Math.min(r.width - 130, Math.max(0, ev.clientX - r.left - 60)) + "px";
+      };
+      svg.onmouseleave = () => { opts.tip.hidden = true; };
+    }
+  }
+  function drawPoolChart() {
+    if (!state.hashrate) return;
+    const cut = Date.now() / 1000 - state.range * 3600;
+    const pts = state.hashrate.pool.filter((p) => p[0] >= cut);
+    chart($("chart"), pts, { tip: $("tip") });
+    text("ax-left", pts.length ? new Date(pts[0][0] * 1000).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }) : "");
+  }
+
+  // ---------------------------------------------------------------- pool data
+  async function refreshPool() {
+    let d;
+    try { d = await api("/api/pool"); live(true); } catch (e) { live(false); return; }
+    state.pool = d;
+    const p = d.pool, r = d.round, n = d.network;
+    text("t-hash", rate(p.hashrate)); text("t-hash-sub", "last 10 minutes");
+    text("t-miners", num(p.miners)); text("t-miners-sub", num(p.workers_online) + " rigs, " + num(p.addresses_online) + " addresses");
+    text("t-blocks", num(p.blocks_24h)); text("t-blocks-sub", num(p.blocks_total) + " found in total");
+    text("t-share", p.share_of_network == null ? "–" : (p.share_of_network * 100).toFixed(p.share_of_network < 0.1 ? 1 : 0) + "%");
+    text("effort", pct(r.effort));
+    $("effort-bar").style.width = Math.min(100, (r.effort || 0) * 100) + "%";
+    $("effort-bar-wrap").className = "bar" + ((r.effort || 0) > 1 ? " over" : "");
+    text("round-since", "round started " + ago(r.since));
+    text("eta", r.expected_seconds ? "At the current hashrate the pool finds a block about every " + dur(r.expected_seconds) + "." : "Waiting for hashrate.");
+    text("net-name", n.network ? "SMIB " + n.network : "");
+    text("n-height", n.height == null ? "–" : num(n.height)); text("n-diff", diff(n.difficulty));
+    text("n-hash", rate(n.hashrate)); text("n-time", dur(n.block_time));
+    const lb = d.last_block;
+    if (lb && Date.now() / 1000 - lb.t < 1800) {
+      $("banner").hidden = false;
+      text("banner-text", "Block " + num(lb.height) + " found " + ago(lb.t) + " by " + lb.finder +
+        (lb.effort != null ? ", effort " + pct(lb.effort) + (lb.effort < 1 ? " (lucky)" : "") : "") + ".");
+    } else { $("banner").hidden = true; }
+    text("foot-terms", "Pool fee " + p.fee_percent + "% · PPLNS · minimum payout " + num(p.min_payout) + " SMIB.");
+    const site = safeUrl(p.website_url); if (site) { $("foot-site").href = site; $("foot-site").textContent = site.replace(/^https:\/\//, ""); }
+    const ex = safeUrl(p.explorer_url), fe = $("foot-explorer");
+    while (fe.firstChild) fe.removeChild(fe.firstChild);
+    if (ex) { fe.appendChild(document.createTextNode(" · ")); const a = document.createElement("a"); a.href = ex; a.textContent = "Block explorer"; fe.appendChild(a); }
+    renderSetup();
+  }
+  async function refreshHashrate() {
+    try { state.hashrate = await api("/api/hashrate"); drawPoolChart(); } catch (e) { /* keep the last chart */ }
+  }
+  async function refreshLists() {
+    try {
+      const b = await api("/api/blocks"), tb = $("blocks-t").tBodies[0];
+      tb.textContent = "";
+      if (!b.blocks.length) { const tr = tb.insertRow(); const td = cell(tr, "No blocks yet. The first one could be yours.", "empty"); td.colSpan = 4; }
+      for (const x of b.blocks.slice(0, 15)) {
+        const tr = tb.insertRow();
+        cell(tr, num(x.height)); cell(tr, ago(x.t));
+        const e = cell(tr, "", "num");
+        if (x.effort != null) pill(e, pct(x.effort), x.effort < 1 ? "lucky" : "unlucky"); else e.textContent = "–";
+        pill(cell(tr, ""), x.status, x.status);
+      }
+    } catch (e) { /* ignore */ }
+    try {
+      const t = await api("/api/top"), tb = $("top").tBodies[0];
+      tb.textContent = "";
+      if (!t.miners.length) { const tr = tb.insertRow(); const td = cell(tr, "Nobody yet.", "empty"); td.colSpan = 4; }
+      t.miners.forEach((m, i) => {
+        const tr = tb.insertRow();
+        cell(tr, String(i + 1)); cell(tr, m.address, "mono"); cell(tr, rate(m.hashrate), "num"); cell(tr, num(m.rigs_online), "num");
+      });
+    } catch (e) { /* ignore */ }
+  }
+
+  // ---------------------------------------------------------------- my miner
+  async function lookup(address, quiet) {
+    if (!ADDRESS.test(address)) { if (!quiet) text("addr-error", "Enter a SMIB address: it starts with smib: (no spaces)."); return; }
+    let m;
+    try { m = await api("/api/miner/" + encodeURIComponent(address)); } catch (e) {
+      if (!quiet) text("addr-error", "Couldn't reach the pool. Try again in a moment."); return;
+    }
+    state.address = address; state.miner = m;
+    storeSet("smib-pool-address", address);
+    try { history.replaceState(null, "", "#miner=" + address); } catch (e) { /* ignore */ }
+    $("forget").hidden = false; $("miner").hidden = false; $("lookup-hint").hidden = true;
+    if (!$("s-addr").value) $("s-addr").value = address;
+    renderMiner(); renderSetup();
+  }
+  function renderMiner() {
+    const m = state.miner; if (!m) return;
+    text("m-hash", rate(m.hashrate));
+    const online = m.rigs.filter((r) => r.state === "online").length;
+    text("m-hash-sub", online + " of " + m.rigs.length + " rigs online");
+    text("m-pay", smib(m.balance.payable)); text("m-imm", smib(m.balance.immature)); text("m-paid", smib(m.balance.paid));
+    const prog = m.min_payout ? Math.min(1, m.balance.payable / m.min_payout) : 0;
+    $("m-next-bar").style.width = prog * 100 + "%";
+    text("m-next", m.balance.payable >= m.min_payout ? "Payable now: you'll be paid in the next payout run."
+      : smib(Math.max(0, m.min_payout - m.balance.payable)) + " SMIB more until your next payout (minimum " + num(m.min_payout) + " SMIB).");
+    const warn = $("miner-warn");
+    const off = m.rigs.filter((r) => r.state !== "online");
+    if (!m.known) { warn.hidden = false; warn.textContent = "The pool hasn't seen this address yet. If your miner is running, check the worker name: it must be this address, a dot, and a rig name."; }
+    else if (off.length) { warn.hidden = false; warn.textContent = off.map((r) => r.rig + (r.state === "offline" ? ": no shares for " + dur(Date.now() / 1000 - r.last_share) : ": connected but no shares yet")).join(" · ") + ". Check that the rig is powered and mining."; }
+    else warn.hidden = true;
+    const tb = $("rigs").tBodies[0]; tb.textContent = "";
+    if (!m.rigs.length) { const tr = tb.insertRow(); const td = cell(tr, "No rigs seen in the last 24 hours.", "empty"); td.colSpan = 4; }
+    for (const r of m.rigs) {
+      const tr = tb.insertRow();
+      cell(tr, r.rig, "mono"); cell(tr, rate(r.hashrate), "num"); cell(tr, ago(r.last_share));
+      const s = document.createElement("span");
+      s.className = "state " + (r.state === "online" ? "online" : r.state === "offline" ? "offline" : "waiting");
+      s.textContent = r.state; cell(tr, "").appendChild(s);
+    }
+    chart($("mchart"), m.history, null);
+    const pb = $("payouts").tBodies[0]; pb.textContent = "";
+    if (!m.payouts.length) { const tr = pb.insertRow(); const td = cell(pb.rows.length ? tr : tr, "No payouts yet.", "empty"); td.colSpan = 3; }
+    for (const p of m.payouts) {
+      const tr = pb.insertRow();
+      cell(tr, new Date(p.t * 1000).toLocaleString()); cell(tr, smib(p.amount) + " SMIB", "num");
+      const td = cell(tr, "", "mono");
+      const ex = safeUrl(state.pool && state.pool.pool.explorer_url);
+      if (p.pending) td.textContent = "sending";
+      else if (ex && /^[0-9a-f]{64}$/.test(p.txid || "")) { const a = document.createElement("a"); a.href = ex.replace(/\/$/, "") + "/tx/" + p.txid; a.textContent = p.txid.slice(0, 16) + "…"; td.appendChild(a); }
+      else td.textContent = (p.txid || "").slice(0, 16) + "…";
+    }
+  }
+
+  // ---------------------------------------------------------------- setup helper
+  function renderSetup() {
+    const url = (state.pool && state.pool.pool.stratum_url) || "stratum+tcp://POOL-ADDRESS:7350";
+    const addr = ($("s-addr").value || "").trim() || "smib:YOUR_ADDRESS";
+    const rig = ($("s-rig").value || "").replace(RIG, "").slice(0, 40) || "rig1";
+    const kind = $("kind").value;
+    const worker = addr + "." + rig;
+    $("s-out").textContent = kind === "asic"
+      ? "Pool URL:   " + url + "\nWorker:     " + worker + "\nPassword:   x"
+      : "Algorithm:  NexaPow (often listed as \"nexa\" or \"nexapow\")\nPool:       " + url + "\nWallet/user: " + worker + "\nPassword:   x";
+    text("s-note", kind === "asic"
+      ? "In the miner's web page, put these in Pool 1 and save. The miner restarts and starts hashing after a minute or two."
+      : "Every GPU miner names these options a little differently: use its NexaPow (Nexa) example and swap in the pool and worker above.");
+    const bad = $("s-addr").value && !ADDRESS.test($("s-addr").value.trim());
+    text("copied", bad ? "That address doesn't look right: it should start with smib:" : "");
+  }
+
+  // ---------------------------------------------------------------- wiring
+  function init() {
+    $("lookup").addEventListener("submit", (ev) => { ev.preventDefault(); text("addr-error", ""); lookup($("addr").value.trim()); });
+    $("addr").addEventListener("input", () => text("addr-error", ""));
+    $("forget").addEventListener("click", () => {
+      storeSet("smib-pool-address", null); state.address = null; state.miner = null;
+      $("miner").hidden = true; $("forget").hidden = true; $("lookup-hint").hidden = false; $("addr").value = "";
+      try { history.replaceState(null, "", location.pathname); } catch (e) { /* ignore */ }
+    });
+    for (const id of ["kind", "s-addr", "s-rig"]) $(id).addEventListener("input", renderSetup);
+    $("copy").addEventListener("click", async () => {
+      try { await navigator.clipboard.writeText($("s-out").textContent); text("copied", "Copied"); }
+      catch (e) { const r = document.createRange(); r.selectNodeContents($("s-out")); const s = getSelection(); s.removeAllRanges(); s.addRange(r); text("copied", "Selected: press Ctrl+C to copy"); }
+    });
+    document.querySelectorAll(".seg button").forEach((b) => b.addEventListener("click", () => {
+      document.querySelectorAll(".seg button").forEach((x) => x.classList.toggle("on", x === b));
+      state.range = Number(b.dataset.range); drawPoolChart();
+    }));
+    const fromHash = decodeURIComponent((location.hash.match(/^#miner=(.+)$/) || [])[1] || "");
+    const start = ADDRESS.test(fromHash) ? fromHash : storeGet("smib-pool-address");
+    if (start && ADDRESS.test(start)) { $("addr").value = start; lookup(start, true); }
+    renderSetup();
+    refreshPool(); refreshHashrate(); refreshLists();
+    setInterval(refreshPool, 15000);
+    setInterval(refreshHashrate, 60000);
+    setInterval(refreshLists, 30000);
+    setInterval(() => { if (state.address) lookup(state.address, true); }, 30000);
+  }
+  document.readyState === "loading" ? document.addEventListener("DOMContentLoaded", init) : init();
+})();

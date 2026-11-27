@@ -195,7 +195,7 @@ cmd_status() {
     fi
   done
   echo "payouts: $([ "$PAY" = 1 ] && echo "PAYING" || echo "dry run"), every ${PAYOUT_INTERVAL}s"
-  echo "stats page: http://127.0.0.1:7351/   explorer: http://127.0.0.1:7352/   logs: $LOGDIR"
+  echo "pool site: http://127.0.0.1:7351/   explorer: http://127.0.0.1:7352/   logs: $LOGDIR"
   tail -n 5 "$SLOG" 2>/dev/null
 }
 

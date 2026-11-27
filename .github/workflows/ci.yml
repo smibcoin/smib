@@ -82,6 +82,7 @@ jobs:
           contrib/smib-bridge/testnet.sh start
           sleep 10
           python3 contrib/smib-bridge/pool_security_test.py
+          python3 contrib/smib-bridge/pool_site_test.py
           contrib/smib-bridge/testnet.sh stop
 
   windows:

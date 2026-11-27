@@ -179,6 +179,7 @@ class Pool:
             self.tip = tip
             try:  # keep the stats page's chain height/difficulty current
                 self.chain_info = await self.rpc("getblockchaininfo")
+                self.stats_page.on_network(self.chain_info.get("difficulty"))
             except Exception:
                 pass
         self.job_counter += 1
@@ -251,9 +252,11 @@ class Pool:
         is_block = powv <= job.block_target
         client.accepted += 1
         self.work[client.worker] = self.work.get(client.worker, 0.0) + share_diff
-        self.share_log.write(json.dumps({
-            "t": round(time.time(), 3), "worker": client.worker, "diff": share_diff,
-            "achieved": float(f"{achieved:.6g}"), "height": job.height, "job": job_id, "block": is_block}) + "\n")
+        entry = {"t": round(time.time(), 3), "worker": client.worker, "diff": share_diff,
+                 "achieved": float(f"{achieved:.6g}"), "height": job.height, "job": job_id, "block": is_block}
+        if is_block:
+            entry["bdiff"] = self.block_diff  # network difficulty, for the round's effort (luck) on the pool site
+        self.share_log.write(json.dumps(entry) + "\n")
         self.stats_page.on_share(client.worker, share_diff, job.height, False, achieved)
         log.debug("share from %s: diff %.4g achieved %.4g", client.worker, share_diff, achieved)
 
@@ -270,8 +273,7 @@ class Pool:
                 # "block" share at the same height from reaching the node or the share log.
                 self.jobs.clear()
                 self.stats["blocks"] += 1
-                self.stats_page.blocks.append({"height": job.height, "worker": client.worker, "t": time.time(),
-                                               "achieved": achieved})
+                self.stats_page.on_block(job.height, client.worker, achieved, self.block_diff)
                 log.info("*** BLOCK ACCEPTED *** height=%d from %s  achieved difficulty %.4g (block %.4g)  nonce=%s",
                          job.height, client.worker, achieved, self.block_diff, nonce_hex)
             else:
@@ -297,6 +299,7 @@ class Pool:
                 info = await self.rpc("getblockchaininfo")
                 self.chain_info = info
                 h, diff = info.get("blocks"), info.get("difficulty")
+                self.stats_page.on_network(diff)
             except Exception:
                 h = diff = "?"
             rates = ", ".join(f"{w} {d * 2**32 / span / 1e6:.0f} MH/s" for w, d in sorted(self.work.items()))
@@ -553,6 +556,10 @@ async def main():
     p.add_argument("--payout-db", default="~/smib-pool.db", help="payouts.py database, read-only, for balances")
     p.add_argument("--fee-percent", type=float, default=2.0, help="pool fee shown on the stats page (default 2)")
     p.add_argument("--min-payout", type=float, default=1000, help="minimum payout shown on the stats page (SMIB)")
+    p.add_argument("--public-stratum-url", default="",
+                   help="stratum URL shown to miners on the pool site, e.g. stratum+tcp://pool.smibcoin.com:7350")
+    p.add_argument("--explorer-url", default="", help="block explorer linked from the pool site")
+    p.add_argument("--website-url", default="https://smibcoin.com", help="project website linked from the pool site")
     # Limits for untrusted connections (security review 2026-11-27)
     p.add_argument("--max-conns", type=int, default=1000, help="most open stratum connections in total")
     p.add_argument("--max-conns-per-ip", type=int, default=32, help="most open connections from one IP address")

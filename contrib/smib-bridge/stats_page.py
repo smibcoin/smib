@@ -1,42 +1,86 @@
 """
-Stats page for the SMIB pool (served by echelon_bridge.py; standard library only).
+Public pool website for the SMIB pool (served by echelon_bridge.py; standard library only).
 
-    GET /            HTML page (refreshes itself every 30 s)
-    GET /api/stats   the same data as JSON
+    GET /                     the pool site (web/index.html + web/app.js + web/style.css; no inline scripts)
+    GET /api/pool             pool + round + network + latest block (for the banner)
+    GET /api/hashrate         24 h of pool hashrate (5-minute buckets) and network difficulty samples
+    GET /api/blocks           recent blocks found by the pool, with effort (luck) and payout status
+    GET /api/top              top miners over 24 h (addresses shortened on the server)
+    GET /api/miner/<address>  one address: rigs (with offline warnings), hashrate history, balance, payouts
 
-Listens on 127.0.0.1 by default (--stats-listen). Worker names come from miners and are untrusted, so every
-value is HTML-escaped. The payouts database is opened read-only.
+Listens on 127.0.0.1 by default (--stats-listen); publish it through an HTTPS reverse proxy or tunnel.
+Everything shown comes from data the pool already has (share log, payouts.py database, node RPC).
+Worker names are validated by the pool ([A-Za-z0-9:._-]); the page inserts all data as text, never as
+HTML, and the strict Content-Security-Policy allows only the pool's own script/style files.
+Balances are never listed publicly: an address's details are shown only when that address is looked up.
 """
 import asyncio
 import collections
-import html
 import json
 import os
+import re
+import sqlite3
 import time
+import urllib.parse
 
-HASHRATE_WINDOW = 600  # seconds of shares used for hashrate estimates
-MAX_BLOCKS_SHOWN = 50
-WORKER_KEEP = 24 * 3600  # forget workers with no accepted share for this long
-MAX_WORKERS_SHOWN = 500
-SNAPSHOT_CACHE = 5.0  # seconds a built page/API answer is reused (page views can't load the pool)
-REQUEST_DEADLINE = 10.0  # seconds a client gets to send its whole request
+HASHRATE_WINDOW = 600       # seconds of shares for the "current" hashrate
+BUCKET = 300                # history bucket (5 minutes)
+HISTORY = 24 * 3600         # history kept (24 h)
+OFFLINE_AFTER = 600         # a rig with no share for this long is shown as offline
+MAX_BLOCKS = 200
+WORKER_KEEP = 24 * 3600     # forget workers with no accepted share for this long
+CACHE_SECONDS = 5.0
+MAX_CACHE = 1000
+REQUEST_DEADLINE = 10.0
 MAX_HEADER_LINES = 64
+ADDRESS_RE = re.compile(r"(smib|smibtest|smibreg):[02-9ac-hj-np-z]{20,120}")
+WEB_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "web")
+STATIC = {"/": ("index.html", "text/html; charset=utf-8"), "/app.js": ("app.js", "text/javascript; charset=utf-8"),
+          "/style.css": ("style.css", "text/css; charset=utf-8"), "/logo.png": ("logo.png", "image/png"),
+          "/favicon.ico": ("logo.png", "image/png")}
+CSP = ("default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; connect-src 'self'; "
+       "base-uri 'none'; form-action 'none'; frame-ancestors 'none'")
+
+
+def address_of(worker):
+    """The payout address part of a worker name ("<address>.<rig>"), lower-case."""
+    return worker.split(".", 1)[0].strip().lower()
+
+
+def rig_of(worker):
+    parts = worker.split(".", 1)
+    return parts[1] if len(parts) > 1 and parts[1] else "default"
+
+
+def short(address):
+    """smib:nqtsq5g5...xyz -> smib:nqts…yz (public lists never show full addresses)."""
+    if ":" not in address:
+        return address[:6] + "…"
+    prefix, rest = address.split(":", 1)
+    return f"{prefix}:{rest[:4]}…{rest[-2:]}" if len(rest) > 8 else address
 
 
 class Stats:
     def __init__(self, share_log_path):
         self.started = time.time()
-        self.recent = collections.deque()  # (t, worker, diff) of accepted shares in the hashrate window
-        self.workers = {}  # worker -> dict(accepted, rejected, last_share, diff)
-        self.blocks = collections.deque(maxlen=MAX_BLOCKS_SHOWN)  # dicts, newest last
+        self.recent = collections.deque()          # (t, worker, diff) in the last HASHRATE_WINDOW
+        self.workers = {}                          # worker -> {accepted, rejected, last_share, diff}
+        self.blocks = collections.deque(maxlen=MAX_BLOCKS)  # {height, worker, t, achieved, effort, bdiff}
+        self.pool_buckets = collections.OrderedDict()       # bucket start -> summed share difficulty
+        self.addr_buckets = {}                     # address -> {bucket start: work}
+        self.net_samples = collections.deque()     # (t, network difficulty)
+        self.round_work = 0.0                      # share difficulty since the pool's last block
+        self.first_recent = None                   # oldest share reloaded into the 10-minute window
         self._load(share_log_path)
 
+    # ---------------------------------------------------------------- input
     def _load(self, path):
-        """Rebuild recent shares and the block list from the share log after a restart."""
+        """Rebuild history, rounds and blocks from the share log after a restart."""
         path = os.path.expanduser(path)
         if not os.path.exists(path):
             return
-        cutoff = time.time() - HASHRATE_WINDOW
+        now = time.time()
+        cutoff = now - HISTORY
         with open(path) as f:
             for line in f:
                 try:  # skip damaged lines (e.g. a partial last line after a crash) instead of failing to start
@@ -44,192 +88,249 @@ class Stats:
                     t, worker, diff = float(s["t"]), str(s["worker"]), float(s["diff"])
                 except (ValueError, KeyError, TypeError):
                     continue
-                if s.get("block"):
-                    self.blocks.append({"height": s.get("height"), "worker": worker, "t": t,
-                                        "achieved": s.get("achieved")})
                 if t >= cutoff:
-                    self.recent.append((t, worker, diff))
-                    w = self.workers.setdefault(worker, {"accepted": 0, "rejected": 0, "last_share": 0, "diff": 0})
-                    w["accepted"] += 1
-                    w["last_share"] = max(w["last_share"], t)
-                    w["diff"] = diff
+                    recent = t >= now - HASHRATE_WINDOW
+                    if recent and self.first_recent is None:
+                        self.first_recent = t
+                    self.on_share(worker, diff, t=t, keep_recent=recent)
+                else:
+                    self.round_work += diff
+                if s.get("block"):
+                    bdiff = s.get("bdiff")
+                    self.on_block(s.get("height"), worker, s.get("achieved"),
+                                  bdiff if isinstance(bdiff, (int, float)) and bdiff > 0 else None, t=t)
 
-    def on_share(self, worker, diff, height, is_block, achieved):
-        now = time.time()
-        self.recent.append((now, worker, diff))
+    def on_share(self, worker, diff, height=None, is_block=False, achieved=None, t=None, keep_recent=True):
+        now = t if t is not None else time.time()
+        if keep_recent:
+            self.recent.append((now, worker, diff))
         w = self.workers.setdefault(worker, {"accepted": 0, "rejected": 0, "last_share": 0, "diff": 0})
         w["accepted"] += 1
-        w["last_share"] = now
+        w["last_share"] = max(w["last_share"], now)
         w["diff"] = diff
-        if is_block:
-            self.blocks.append({"height": height, "worker": worker, "t": now, "achieved": achieved})
+        b = int(now // BUCKET) * BUCKET
+        self.pool_buckets[b] = self.pool_buckets.get(b, 0.0) + diff
+        ab = self.addr_buckets.setdefault(address_of(worker), {})
+        ab[b] = ab.get(b, 0.0) + diff
+        self.round_work += diff
+
+    def on_block(self, height, worker, achieved, bdiff, t=None):
+        """A block found by the pool: record its effort and start a new round."""
+        effort = (self.round_work / bdiff) if bdiff else None
+        self.blocks.append({"height": height, "worker": worker, "t": t if t is not None else time.time(),
+                            "achieved": achieved, "effort": effort, "bdiff": bdiff})
+        self.round_work = 0.0
 
     def on_reject(self, worker):
         # Only count rejects for workers that already have an accepted share: rejected shares cost an attacker
-        # nothing, so they must not create table entries (memory, page size).
+        # nothing, so they must not create table entries.
         w = self.workers.get(worker)
         if w is not None:
             w["rejected"] += 1
 
-    def prune(self, keep=WORKER_KEEP):
-        """Forget workers whose last accepted share is older than `keep` seconds."""
-        cutoff = time.time() - keep
-        for name in [n for n, w in self.workers.items() if w["last_share"] < cutoff]:
-            del self.workers[name]
+    def on_network(self, difficulty):
+        now = time.time()
+        if difficulty and (not self.net_samples or now - self.net_samples[-1][0] >= 60):
+            self.net_samples.append((now, float(difficulty)))
 
-    def hashrates(self):
-        """(pool hashrate, {worker: hashrate}) in hashes/s over the last HASHRATE_WINDOW seconds."""
+    def prune(self):
         now = time.time()
         while self.recent and self.recent[0][0] < now - HASHRATE_WINDOW:
             self.recent.popleft()
-        span = min(HASHRATE_WINDOW, max(60.0, now - self.started)) if self.recent else HASHRATE_WINDOW
+        cutoff = int((now - HISTORY) // BUCKET) * BUCKET
+        while self.pool_buckets and next(iter(self.pool_buckets)) < cutoff:
+            self.pool_buckets.popitem(last=False)
+        for a in list(self.addr_buckets):
+            ab = self.addr_buckets[a]
+            for b in [b for b in ab if b < cutoff]:
+                del ab[b]
+            if not ab:
+                del self.addr_buckets[a]
+        while self.net_samples and self.net_samples[0][0] < now - HISTORY:
+            self.net_samples.popleft()
+        for name in [n for n, w in self.workers.items() if w["last_share"] < now - WORKER_KEEP]:
+            del self.workers[name]
+
+    # ---------------------------------------------------------------- numbers
+    def hashrates(self):
+        """(pool hashrate, {worker: hashrate}) in hashes/s over the last HASHRATE_WINDOW seconds."""
+        self.prune()
+        now = time.time()
+        # The window covers HASHRATE_WINDOW once the pool has run that long; right after a restart the shares
+        # reloaded from the log still cover their own time span, so measure from the earlier of the two.
+        begin = min(self.started, self.first_recent) if self.first_recent else self.started
+        span = min(HASHRATE_WINDOW, max(60.0, now - begin))
         by = {}
         for _, worker, diff in self.recent:
             by[worker] = by.get(worker, 0.0) + diff
         return sum(by.values()) * 2**32 / span, {w: d * 2**32 / span for w, d in by.items()}
 
+    def data_start(self, buckets=None):
+        """Start of the data we have: the earliest bucket, or the pool's start time."""
+        starts = [int(self.started // BUCKET) * BUCKET]
+        if buckets:
+            starts.append(min(buckets))
+        return min(starts)
 
-def fmt_rate(h):
-    for unit, div in (("TH/s", 1e12), ("GH/s", 1e9), ("MH/s", 1e6), ("kH/s", 1e3)):
-        if h >= div:
-            return f"{h / div:.2f} {unit}"
-    return f"{h:.0f} H/s"
+    def history(self, buckets, hours=24):
+        """[[bucket start, hashes/s], ...] for the last `hours` (or since data starts), oldest first."""
+        now = time.time()
+        last = int(now // BUCKET) * BUCKET
+        first = max(last - (int(hours * 3600) // BUCKET - 1) * BUCKET, self.data_start(self.pool_buckets))
+        out = []
+        b = first
+        while b <= last:
+            span = BUCKET if b < last else max(60.0, now - b)
+            out.append([b, round(buckets.get(b, 0.0) * 2**32 / span)])
+            b += BUCKET
+        return out
 
 
-def fmt_ago(t):
-    if not t:
-        return "never"
-    s = int(time.time() - t)
-    if s < 60:
-        return f"{s}s ago"
-    if s < 3600:
-        return f"{s // 60}m ago"
-    return f"{s // 3600}h {s % 3600 // 60}m ago"
-
-
-def build_snapshot(pool):
-    """Everything the page shows, as plain JSON-able data."""
-    st = pool.stats_page
-    st.prune()
-    pool_rate, rates = st.hashrates()
-    connected = {}
-    for c in list(pool.clients):
-        if getattr(c, "authorized", True):  # unauthorized connections have no worker name yet
-            connected[c.worker] = connected.get(c.worker, 0) + 1
-    workers = []
-    names = set(st.workers) | set(connected)
-    if len(names) > MAX_WORKERS_SHOWN:  # keep the busiest/most recent
-        names = set(sorted(names, key=lambda n: (rates.get(n, 0.0), st.workers.get(n, {}).get("last_share", 0)),
-                           reverse=True)[:MAX_WORKERS_SHOWN])
-    for name in sorted(names):
-        w = st.workers.get(name, {"accepted": 0, "rejected": 0, "last_share": 0, "diff": 0})
-        workers.append({"worker": name, "connections": connected.get(name, 0), "hashrate": rates.get(name, 0.0),
-                        "accepted": w["accepted"], "rejected": w["rejected"], "share_difficulty": w["diff"],
-                        "last_share": w["last_share"]})
-    chain = pool.chain_info or {}
-    net_rate = chain.get("difficulty", 0) * 2**32 / pool.args_spacing if chain else 0
-    state = None
+def read_db(path, query, args=()):
+    """Read-only query on the payouts database; [] if it doesn't exist (yet) or can't be read."""
+    path = os.path.expanduser(path)
+    if not os.path.exists(path):
+        return []
     try:
-        from payouts import read_state  # lazy: payouts imports this module's sibling echelon_bridge
-        state = read_state(pool.args.payout_db)
-    except Exception:
-        state = None
-    statuses = state[1] if state else {}
-    blocks = [{**b, "status": statuses.get(b["height"], "pending payout run" if state else "unknown")}
-              for b in reversed(st.blocks)]
-    balances = []
-    if state:
-        for a, (payable, immature, paid) in sorted(state[0].items()):
-            balances.append({"address": a, "payable": payable / 100, "immature": immature / 100, "paid": paid / 100})
-    return {
-        "time": time.time(),
-        "pool": {"hashrate": pool_rate, "miners": len(pool.clients), "workers_seen": len(workers),
-                 "shares": pool.stats["shares"], "low": pool.stats["low"], "stale": pool.stats["stale"],
-                 "duplicate": pool.stats["dup"], "blocks_found": len(st.blocks),
-                 "fee_percent": pool.args.fee_percent, "min_payout": pool.args.min_payout,
-                 "uptime": time.time() - st.started},
-        "chain": {"network": chain.get("chain"), "height": chain.get("blocks"), "difficulty": chain.get("difficulty"),
-                  "network_hashrate": net_rate, "block_time_target": pool.args_spacing},
-        "workers": workers,
-        "blocks": blocks,
-        "balances": balances,
-        "pool_fee_kept": (state[2] / 100) if state else None,
-    }
+        db = sqlite3.connect(f"file:{path}?mode=ro", uri=True, timeout=2)
+        try:
+            return db.execute(query, args).fetchall()
+        finally:
+            db.close()
+    except sqlite3.Error:
+        return []
 
 
-PAGE = """<!doctype html><html><head><meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1"><meta http-equiv="refresh" content="30">
-<title>SMIB pool</title><style>
-:root{{--bg:#fff;--fg:#1d1d1f;--muted:#6e6e73;--line:#e5e5ea;--card:#f5f5f7;--accent:#0a7d4f}}
-@media (prefers-color-scheme:dark){{:root{{--bg:#111;--fg:#eee;--muted:#999;--line:#2c2c2e;--card:#1c1c1e;--accent:#3ccf8e}}}}
-body{{margin:0;padding:16px;font:14px/1.45 system-ui,-apple-system,Segoe UI,sans-serif;background:var(--bg);color:var(--fg)}}
-main{{max-width:1100px;margin:auto}} h1{{font-size:22px;margin:0 0 4px}} h2{{font-size:16px;margin:24px 0 8px}}
-.muted{{color:var(--muted)}} .cards{{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px}}
-.card{{background:var(--card);border-radius:10px;padding:10px 12px}} .card b{{display:block;font-size:20px}}
-.wrap{{overflow-x:auto}} table{{border-collapse:collapse;width:100%;font-variant-numeric:tabular-nums}}
-th,td{{text-align:left;padding:6px 8px;border-bottom:1px solid var(--line);white-space:nowrap}}
-th{{color:var(--muted);font-weight:600}} td.num,th.num{{text-align:right}} .ok{{color:var(--accent)}}
-.addr{{font-family:ui-monospace,Menlo,Consolas,monospace;font-size:12px}}
-</style></head><body><main>
-<h1>SMIB pool</h1><div class="muted">{network} · PPLNS · {fee}% fee · minimum payout {minpay} SMIB · updated {updated} UTC</div>
-<div class="cards" style="margin-top:12px">
-<div class="card"><span class="muted">Pool hashrate</span><b>{pool_rate}</b></div>
-<div class="card"><span class="muted">Miners connected</span><b>{miners}</b></div>
-<div class="card"><span class="muted">Blocks found</span><b>{blocks_found}</b></div>
-<div class="card"><span class="muted">Chain height</span><b>{height}</b></div>
-<div class="card"><span class="muted">Network difficulty</span><b>{difficulty}</b></div>
-<div class="card"><span class="muted">Network hashrate (est.)</span><b>{net_rate}</b></div>
-</div>
-<h2>Workers</h2><div class="wrap"><table><tr><th>Worker</th><th class="num">Hashrate (10 min)</th><th class="num">Share diff</th>
-<th class="num">Accepted</th><th class="num">Rejected</th><th>Last share</th><th class="num">Conn.</th></tr>{worker_rows}</table></div>
-<h2>Blocks found</h2><div class="wrap"><table><tr><th class="num">Height</th><th>Found by</th><th>When</th><th class="num">Share difficulty reached</th><th>Status</th></tr>{block_rows}</table></div>
-<h2>Balances</h2>{balances}
-<p class="muted">Shares since start: {shares} · rejected low {low}, stale {stale}, duplicate {dup}. JSON: <a href="/api/stats">/api/stats</a></p>
-</main></body></html>"""
+class Site:
+    """Builds the JSON answers from the pool's live state."""
 
+    def __init__(self, pool):
+        self.pool = pool
+        self.cache = {}
 
-def render_html(s):
-    e = html.escape
-    p, c = s["pool"], s["chain"]
-    worker_rows = "".join(
-        f"<tr><td class='addr'>{e(w['worker'])}</td><td class='num'>{fmt_rate(w['hashrate'])}</td>"
-        f"<td class='num'>{w['share_difficulty']:.4g}</td><td class='num'>{w['accepted']}</td>"
-        f"<td class='num'>{w['rejected']}</td><td>{fmt_ago(w['last_share'])}</td><td class='num'>{w['connections']}</td></tr>"
-        for w in s["workers"]) or "<tr><td colspan=7 class='muted'>No workers yet</td></tr>"
-    block_rows = "".join(
-        f"<tr><td class='num'>{b['height']}</td><td class='addr'>{e(b['worker'])}</td><td>{fmt_ago(b['t'])}</td>"
-        f"<td class='num'>{(b['achieved'] or 0):.4g}</td><td{' class=ok' if b['status'] == 'mature' else ''}>{e(b['status'])}</td></tr>"
-        for b in s["blocks"]) or "<tr><td colspan=5 class='muted'>No blocks yet</td></tr>"
-    if s["balances"]:
-        balances = ("<div class='wrap'><table><tr><th>Address</th><th class='num'>Payable</th><th class='num'>Immature</th>"
-                    "<th class='num'>Paid</th></tr>" + "".join(
-                        f"<tr><td class='addr'>{e(b['address'])}</td><td class='num'>{b['payable']:,.2f}</td>"
-                        f"<td class='num'>{b['immature']:,.2f}</td><td class='num'>{b['paid']:,.2f}</td></tr>"
-                        for b in s["balances"]) + "</table></div>")
-        if s["pool_fee_kept"] is not None:
-            balances += f"<p class='muted'>Pool fee kept: {s['pool_fee_kept']:,.2f} SMIB</p>"
-    else:
-        balances = "<p class='muted'>No payout data yet (payouts.py has not run).</p>"
-    return PAGE.format(
-        network=e(str(c["network"] or "?")), fee=e(f"{p['fee_percent']:g}"), minpay=e(f"{p['min_payout']:,.0f}"),
-        updated=time.strftime("%Y-%m-%d %H:%M:%S", time.gmtime(s["time"])), pool_rate=fmt_rate(p["hashrate"]),
-        miners=p["miners"], blocks_found=p["blocks_found"], height=e(str(c["height"])),
-        difficulty=e(f"{c['difficulty']:.4g}" if c["difficulty"] is not None else "?"),
-        net_rate=fmt_rate(c["network_hashrate"] or 0), worker_rows=worker_rows, block_rows=block_rows,
-        balances=balances, shares=p["shares"], low=p["low"], stale=p["stale"], dup=p["duplicate"])
+    def cached(self, key, build):
+        hit = self.cache.get(key)
+        now = time.time()
+        if hit and now - hit[0] < CACHE_SECONDS:
+            return hit[1]
+        body = json.dumps(build(), separators=(",", ":")).encode()
+        if len(self.cache) >= MAX_CACHE:
+            self.cache.clear()
+        self.cache[key] = (now, body)
+        return body
+
+    def chain(self):
+        c = self.pool.chain_info or {}
+        diff = float(c.get("difficulty") or 0)
+        return {"network": c.get("chain"), "height": c.get("blocks"), "difficulty": diff,
+                "hashrate": diff * 2**32 / self.pool.args_spacing, "block_time": self.pool.args_spacing}
+
+    def statuses(self):
+        return dict(read_db(self.pool.args.payout_db, "SELECT height, status FROM blocks"))
+
+    def api_pool(self):
+        st, a = self.pool.stats_page, self.pool.args
+        rate, rates = st.hashrates()
+        net = self.chain()
+        online = {w for w in rates}
+        miners = sum(1 for c in list(self.pool.clients) if getattr(c, "authorized", False))
+        now = time.time()
+        blocks_24h = sum(1 for b in st.blocks if b["t"] >= now - 86400)
+        last = st.blocks[-1] if st.blocks else None
+        status = self.statuses()
+        return {
+            "updated": now,
+            "pool": {"hashrate": rate, "miners": miners, "workers_online": len(online),
+                     "addresses_online": len({address_of(w) for w in online}),
+                     "blocks_24h": blocks_24h, "blocks_total": len(st.blocks), "fee_percent": a.fee_percent,
+                     "min_payout": a.min_payout, "stratum_url": a.public_stratum_url or "",
+                     "explorer_url": a.explorer_url or "", "website_url": a.website_url or "",
+                     "share_of_network": (rate / net["hashrate"]) if net["hashrate"] else None},
+            "round": {"work": st.round_work, "effort": (st.round_work / net["difficulty"]) if net["difficulty"] else None,
+                      "expected_seconds": (net["difficulty"] * 2**32 / rate) if rate else None,
+                      "since": last["t"] if last else st.started},
+            "network": net,
+            "last_block": ({"height": last["height"], "t": last["t"], "finder": short(address_of(last["worker"])),
+                            "effort": last["effort"], "status": status.get(last["height"], "pending")} if last else None),
+        }
+
+    def api_hashrate(self):
+        st = self.pool.stats_page
+        st.prune()
+        return {"bucket": BUCKET, "pool": st.history(st.pool_buckets),
+                "network": [[round(t), d * 2**32 / self.pool.args_spacing] for t, d in st.net_samples]}
+
+    def api_blocks(self):
+        st = self.pool.stats_page
+        status = self.statuses()
+        rewards = dict(read_db(self.pool.args.payout_db, "SELECT height, reward FROM blocks"))
+        return {"blocks": [{"height": b["height"], "t": b["t"], "finder": short(address_of(b["worker"])),
+                            "effort": b["effort"], "status": status.get(b["height"], "pending"),
+                            "reward": (rewards.get(b["height"]) or 0) / 100 if rewards.get(b["height"]) else None}
+                           for b in list(reversed(st.blocks))[:30]]}
+
+    def api_top(self):
+        st = self.pool.stats_page
+        st.prune()
+        now = time.time()
+        span = min(HISTORY, max(BUCKET, now - st.data_start(st.pool_buckets)))
+        rows = []
+        for a, ab in st.addr_buckets.items():
+            work = sum(ab.values())
+            rigs = sum(1 for w, v in st.workers.items() if address_of(w) == a and v["last_share"] >= now - OFFLINE_AFTER)
+            rows.append((work, a, rigs))
+        rows.sort(reverse=True)
+        return {"miners": [{"address": short(a), "hashrate": work * 2**32 / span, "rigs_online": rigs}
+                           for work, a, rigs in rows[:10]]}
+
+    def api_miner(self, address):
+        st, a = self.pool.stats_page, self.pool.args
+        address = address.lower()
+        _, rates = st.hashrates()
+        now = time.time()
+        connected = {}
+        for c in list(self.pool.clients):
+            if getattr(c, "authorized", False) and address_of(c.worker) == address:
+                connected[c.worker] = connected.get(c.worker, 0) + 1
+        rigs = []
+        for worker in sorted(set(w for w in st.workers if address_of(w) == address) | set(connected)):
+            w = st.workers.get(worker, {"accepted": 0, "rejected": 0, "last_share": 0, "diff": 0})
+            silent = now - w["last_share"] if w["last_share"] else None
+            state = "online" if silent is not None and silent < OFFLINE_AFTER else \
+                    ("no shares yet" if silent is None else "offline")
+            rigs.append({"rig": rig_of(worker), "hashrate": rates.get(worker, 0.0), "last_share": w["last_share"] or None,
+                         "accepted": w["accepted"], "rejected": w["rejected"], "share_difficulty": w["diff"],
+                         "connections": connected.get(worker, 0), "state": state})
+        bal = {"payable": 0, "immature": 0, "paid": 0}
+        for status, amt in read_db(a.payout_db, "SELECT b.status, SUM(c.amount) FROM credits c JOIN blocks b "
+                                                "ON b.height = c.height WHERE c.address = ? GROUP BY b.status", (address,)):
+            if status == "mature":
+                bal["payable"] += amt
+            elif status == "immature":
+                bal["immature"] += amt
+        payouts = read_db(a.payout_db, "SELECT t, amount, txid FROM payouts WHERE address = ? ORDER BY t DESC LIMIT 50",
+                          (address,))
+        paid = sum(p[1] for p in read_db(a.payout_db, "SELECT t, amount FROM payouts WHERE address = ?", (address,)))
+        bal["payable"] -= paid
+        bal["paid"] = paid
+        found = [b for b in st.blocks if address_of(b["worker"]) == address]
+        return {"address": address, "known": bool(rigs or paid or bal["immature"] or bal["payable"]),
+                "hashrate": sum(r["hashrate"] for r in rigs), "rigs": rigs,
+                "history": st.history(st.addr_buckets.get(address, {})),
+                "balance": {k: v / 100 for k, v in bal.items()}, "min_payout": a.min_payout,
+                "payouts": [{"t": t, "amount": amt / 100, "txid": None if str(txid).startswith("pending:") else txid,
+                             "pending": str(txid).startswith("pending:")} for t, amt, txid in payouts],
+                "blocks_found": len(found)}
 
 
 async def serve(pool, host, port, log):
-    cache = {}  # kind -> (time built, body)
-
-    def cached(kind):
-        hit = cache.get(kind)
-        if hit and time.time() - hit[0] < SNAPSHOT_CACHE:
-            return hit[1]
-        snap = build_snapshot(pool)
-        body = json.dumps(snap).encode() if kind == "json" else render_html(snap).encode()
-        cache[kind] = (time.time(), body)
-        return body
+    site = Site(pool)
+    static = {}
+    for path, (name, ctype) in STATIC.items():
+        full = os.path.join(WEB_DIR, name)
+        if os.path.exists(full):
+            with open(full, "rb") as f:
+                static[path] = (f.read(), ctype)
 
     async def read_request(reader):
         request = await reader.readline()
@@ -239,31 +340,48 @@ async def serve(pool, host, port, log):
                 return request
         raise ValueError("too many header lines")
 
+    def route(path):
+        path = path.split("?", 1)[0]
+        if path in static:
+            body, ctype = static[path]
+            return "200 OK", ctype, body, "max-age=60"
+        if path == "/api/pool":
+            return "200 OK", "application/json", site.cached("pool", site.api_pool), "no-store"
+        if path == "/api/hashrate":
+            return "200 OK", "application/json", site.cached("hashrate", site.api_hashrate), "no-store"
+        if path == "/api/blocks":
+            return "200 OK", "application/json", site.cached("blocks", site.api_blocks), "no-store"
+        if path == "/api/top":
+            return "200 OK", "application/json", site.cached("top", site.api_top), "no-store"
+        if path.startswith("/api/miner/"):
+            addr = urllib.parse.unquote(path[len("/api/miner/"):])  # the page sends ":" as %3A
+            if not ADDRESS_RE.fullmatch(addr):
+                return "400 Bad Request", "application/json", b'{"error":"not a SMIB address"}', "no-store"
+            return "200 OK", "application/json", site.cached("m:" + addr.lower(), lambda: site.api_miner(addr)), "no-store"
+        return "404 Not Found", "application/json", b'{"error":"not found"}', "no-store"
+
     async def handle(reader, writer):
         try:
             request = await asyncio.wait_for(read_request(reader), timeout=REQUEST_DEADLINE)
             parts = request.decode(errors="replace").split()
-            path = parts[1] if len(parts) >= 2 else "/"
-            if parts and parts[0] != "GET":
-                status, ctype, body = "405 Method Not Allowed", "text/plain", b"GET only\n"
-            elif path.split("?")[0] == "/api/stats":
-                status, ctype = "200 OK", "application/json"
-                body = cached("json")
-            elif path.split("?")[0] == "/":
-                status, ctype = "200 OK", "text/html; charset=utf-8"
-                body = cached("html")
+            if len(parts) < 2 or parts[0] not in ("GET", "HEAD"):
+                status, ctype, body, cache = "405 Method Not Allowed", "text/plain", b"GET only\n", "no-store"
             else:
-                status, ctype, body = "404 Not Found", "text/plain", b"not found\n"
-            writer.write(f"HTTP/1.1 {status}\r\nContent-Type: {ctype}\r\nContent-Length: {len(body)}\r\n"
-                         "Cache-Control: no-store\r\nX-Content-Type-Options: nosniff\r\n"
-                         "Content-Security-Policy: default-src 'none'; style-src 'unsafe-inline'\r\n"
-                         "Connection: close\r\n\r\n".encode() + body)
+                try:
+                    status, ctype, body, cache = route(parts[1])
+                except Exception as ex:
+                    log.warning("pool site error on %r: %s", parts[1][:100], ex)
+                    status, ctype, body, cache = "500 Internal Server Error", "application/json", b'{"error":"internal"}', "no-store"
+            head = (f"HTTP/1.1 {status}\r\nContent-Type: {ctype}\r\nContent-Length: {len(body)}\r\n"
+                    f"Cache-Control: {cache}\r\nX-Content-Type-Options: nosniff\r\nReferrer-Policy: no-referrer\r\n"
+                    f"Content-Security-Policy: {CSP}\r\nConnection: close\r\n\r\n").encode()
+            writer.write(head + (b"" if parts and parts[0] == "HEAD" else body))
             await writer.drain()
         except Exception as ex:  # never let a bad request disturb the pool
-            log.debug("stats page request failed: %s", ex)
+            log.debug("pool site request failed: %s", ex)
         finally:
             writer.close()
 
     server = await asyncio.start_server(handle, host, port)
-    log.info("stats page on http://%s:%d/", host, port)
+    log.info("pool site on http://%s:%d/", host, port)
     return server

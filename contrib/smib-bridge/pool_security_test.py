@@ -211,11 +211,13 @@ def main():
             c.s.close()
         check(m.call("mining.extranonce.subscribe", [])["result"] is True, "honest miner still served after all that")
 
-        print("[stats page]")
+        print("[pool site]")
         page = http(b"GET / HTTP/1.1\r\nHost: x\r\n\r\n")
-        check(b"200 OK" in page and b"sectest.rig1" in page, "page works and lists the real worker")
-        check(b"flood.rig" not in page and b"<script>" not in page,
-              "workers with only rejected shares are not listed; no raw <script>")
+        check(b"200 OK" in page and b"SMIB pool" in page and b"script-src 'self'" in page,
+              "site page works, with a strict Content-Security-Policy")
+        top = http(b"GET /api/top HTTP/1.1\r\nHost: x\r\n\r\n")
+        check(b"sectest" in top and b"flood" not in top and b"<script>" not in top,
+              "leaderboard lists the real miner, not workers with only rejected shares; no raw <script>")
         many = http(b"GET / HTTP/1.1\r\n" + b"X-A: b\r\n" * 200 + b"\r\n")
         check(b"200 OK" not in many, "request with 200 header lines: refused")
         t = time.time()
