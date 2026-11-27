@@ -7,6 +7,7 @@
 #include "chainparams.h"
 #include "daa.h"
 #include "datastream.h"
+#include "miner.h"
 #include "pow.h"
 #include "random.h"
 #include "test/test_nexa.h"
@@ -837,6 +838,38 @@ BOOST_AUTO_TEST_CASE(smib_block1_launch_anchor)
     blocks[1] = GetBlockIndex(&blocks[0], (T + params.nPowTargetSpacing) - blocks[0].GetBlockTime(), params.asertAnchorBits);
     CBlockHeader dummy;
     BOOST_CHECK_EQUAL(GetNextASERTWorkRequired(&blocks[1], &dummy, params, &blocks[1]), params.asertAnchorBits);
+}
+
+// A block-1 candidate made just before the launch time (harder bits) and re-stamped after it by UpdateTime (as the
+// mining RPC does with a cached template) gets the anchor bits AND a chain work that matches them. The dress
+// rehearsal of 2026-11-27 had such a block rejected with "incorrect chain work".
+BOOST_AUTO_TEST_CASE(smib_block1_updatetime_keeps_chainwork)
+{
+    SelectParams(CBaseChainParams::NEXA);
+    Consensus::Params params = Params().GetConsensus();
+    const int64_t T = 1800000000;
+    params.asertAnchorTime = T;
+    params.asertAnchorBits = 0x1c00ea8f;
+
+    CBlockIndex genesis;
+    genesis.SetBlockHeaderHeight(0);
+    genesis.SetBlockHeaderTime(T - 3600);
+    genesis.SetBlockHeaderBits(UintToArith256(params.powLimit).GetCompact());
+    genesis.SetBlockHeaderChainWork(ArithToUint256(genesis.GetBlockWork()));
+
+    CBlockHeader h;
+    h.nTime = T - 10; // the template is made 10 s before the launch time
+    h.nBits = GetNextASERTWorkRequired(&genesis, &h, params, &genesis);
+    BOOST_CHECK(h.nBits != params.asertAnchorBits); // early: harder than the anchor
+    h.chainWork = ArithToUint256(genesis.chainWork() + GetWorkForDifficultyBits(h.nBits));
+
+    SetMockTime(T + 5); // handed out 5 s after the launch time
+    UpdateTime(&h, params, &genesis);
+    SetMockTime(0);
+
+    BOOST_CHECK(h.nTime >= T);
+    BOOST_CHECK_EQUAL(h.nBits, params.asertAnchorBits);
+    BOOST_CHECK(UintToArith256(h.chainWork) == genesis.chainWork() + GetWorkForDifficultyBits(h.nBits));
 }
 
 BOOST_AUTO_TEST_SUITE_END()

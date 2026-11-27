@@ -83,10 +83,18 @@ int64_t UpdateTime(CBlockHeader *pblock, const Consensus::Params &consensusParam
     if (consensusParams.fPowAllowMinDifficultyBlocks ||
         (consensusParams.asertAnchorTime != 0 && pindexPrev->height() == 0))
     {
+        const uint32_t oldBits = pblock->nBits;
         if (fTailstormEnabled)
             pblock->nBits = GetNextWorkRequired(pindexPrev, pblock, consensusParams);
         else
             pblock->nBits = GetNextNonTailstormWorkRequired(pindexPrev, pblock, consensusParams);
+        // The header commits to the chain's total work, which includes this block's own work: keep it in step
+        // with the new bits (by the difference, so any uncle work already counted stays). Without this, a
+        // candidate made just before the launch time and re-stamped after it is rejected ("incorrect chain work";
+        // found by the 2026-11-27 dress rehearsal).
+        if (pblock->nBits != oldBits)
+            pblock->chainWork = ArithToUint256(UintToArith256(pblock->chainWork) - GetWorkForDifficultyBits(oldBits) +
+                                               GetWorkForDifficultyBits(pblock->nBits));
     }
 
     return nNewTime - nOldTime;
