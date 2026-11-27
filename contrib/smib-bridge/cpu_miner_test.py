@@ -76,13 +76,19 @@ def check(label, cond, detail=""):
 sub = reply(send("mining.subscribe", ["cpu-test/1.0"]))
 extranonce = sub["result"][1]
 reply(send("mining.authorize", [WORKER, "x"]))
-s.settimeout(0.2)  # pick up the job/difficulty pushes
-try:
-    while state["job"] is None or state["diff"] is None:
+# Wait for the first job and difficulty (up to 30 s: a pool that just started may still be waiting for its
+# node to find a peer, like a real miner would wait).
+deadline = time.time() + 30
+s.settimeout(1)
+while (state["job"] is None or state["diff"] is None) and time.time() < deadline:
+    try:
         handle_push(json.loads(f.readline()))
-except (socket.timeout, TimeoutError):
-    pass
+    except (socket.timeout, TimeoutError):
+        pass
 s.settimeout(30)
+if state["job"] is None:
+    print("FAIL no job from the pool within 30 s")
+    sys.exit(1)
 print(f"extranonce {extranonce}, share difficulty {state['diff']}, job {state['job'][0]}")
 
 

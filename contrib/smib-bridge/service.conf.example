@@ -1,0 +1,19 @@
+# SMIB service settings. Copy to ~/.smib/service.conf and edit.
+#   cp ~/nexa/contrib/smib-bridge/service.conf.example ~/.smib/service.conf
+
+NETWORK=testnet          # testnet | mainnet
+
+# Payouts: 0 = dry run (only reports what it would pay); 1 = really send coins from the node wallet.
+# Leave 0 until you have checked a few dry-run reports in ~/smib-logs/payouts-<network>.log.
+PAY=0
+PAYOUT_INTERVAL=600      # seconds between payout runs
+PAYOUT_ARGS=""           # e.g. "--min-payout 500 --fee 0.02"
+
+# Extra pool arguments, e.g. pay block rewards to a specific address instead of the node wallet:
+#   POOL_ARGS="--address smib:..."
+POOL_ARGS=""
+
+# Extra nexad arguments (mainnet only). At launch, while the genesis block is older than 24 h, the node
+# refuses to hand out mining work until block 1 exists; this lifts that (see CLAUDE.md "Launch requirement"):
+#   NODE_ARGS="-maxtipage=315360000"
+NODE_ARGS=""
