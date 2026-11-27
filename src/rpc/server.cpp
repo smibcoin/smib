@@ -419,11 +419,11 @@ UniValue stop(const UniValue &params, bool fHelp)
     // Accept the deprecated and ignored 'detach' boolean argument
     if (fHelp || params.size() > 1)
         throw runtime_error("stop\n"
-                            "\nStop Nexa server.");
+                            "\nStop SMIB server.");
     // Event loop will exit after current HTTP requests have been handled, so
     // this reply will get back to the client.
     StartShutdown();
-    return "Nexa server stopping";
+    return "SMIB server stopping";
 }
 
 UniValue uptime(const UniValue &params, bool fHelp)

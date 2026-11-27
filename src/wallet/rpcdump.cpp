@@ -369,7 +369,7 @@ UniValue importaddress(const UniValue &params, bool fHelp)
     }
     else
     {
-        throw JSONRPCError(RPC_INVALID_ADDRESS_OR_KEY, "Invalid Nexa address or script");
+        throw JSONRPCError(RPC_INVALID_ADDRESS_OR_KEY, "Invalid SMIB address or script");
     }
 
     if (fRescanLocal)
@@ -443,7 +443,7 @@ UniValue importaddresses(const UniValue &params, bool fHelp)
         }
         else
         {
-            throw JSONRPCError(RPC_INVALID_ADDRESS_OR_KEY, "Invalid Nexa address or script");
+            throw JSONRPCError(RPC_INVALID_ADDRESS_OR_KEY, "Invalid SMIB address or script");
         }
     }
 
@@ -770,7 +770,7 @@ UniValue dumpprivkey(const UniValue &params, bool fHelp)
     CTxDestination dest = DecodeDestination(strAddress);
     if (!IsValidDestination(dest))
     {
-        throw JSONRPCError(RPC_INVALID_ADDRESS_OR_KEY, "Invalid Nexa address");
+        throw JSONRPCError(RPC_INVALID_ADDRESS_OR_KEY, "Invalid SMIB address");
     }
     CKey vchSecret;
     if (!pwalletMain->GetKey(dest, vchSecret))
@@ -836,7 +836,7 @@ UniValue dumpwallet(const UniValue &params, bool fHelp)
     std::sort(vKeyBirth.begin(), vKeyBirth.end());
 
     // produce output
-    file << strprintf("# Wallet dump created by Nexa %s (%s)\n", CLIENT_BUILD, CLIENT_DATE);
+    file << strprintf("# Wallet dump created by SMIB %s (%s)\n", CLIENT_BUILD, CLIENT_DATE);
     file << strprintf("# * Created on %s\n", EncodeDumpTime(GetTime()));
     file << strprintf("# * Best block at time of backup was %i (%s),\n", chainActive.Height(),
         chainActive.Tip()->GetBlockHash().ToString());

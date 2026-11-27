@@ -439,7 +439,7 @@ static void addWalletOptions(AllowedArgs &allowedArgs)
                 " " +
                 _("(1 = keep tx meta data e.g. account owner and payment request information, 2 = drop tx meta data)"),
             walletParamOptional)
-        .addArg("usecashaddr", optionalBool, _("Use Nexa Cash Address for destination encoding (default: true"),
+        .addArg("usecashaddr", optionalBool, _("Use SMIB Cash Address for destination encoding (default: true"),
             walletParamOptional);
 }
 #endif
@@ -731,7 +731,7 @@ NexaBench::NexaBench() : AllowedArgs(true)
 {
     addHelpOptions(*this);
 
-    addHeader("Nexa Bench options:")
+    addHeader("SMIB Bench options:")
         .addArg("-list", ::AllowedArgs::optionalStr,
             "List benchmarks without executing them. Can be combined with -scaling and -filter")
         .addArg("-evals=<n>", ::AllowedArgs::requiredInt,
@@ -763,7 +763,7 @@ NexaTx::NexaTx() : AllowedArgs(false)
         .addArg("create", optionalBool, _("Create new, empty TX."))
         .addArg("json", optionalBool, _("Select JSON output"))
         .addArg("txid", optionalBool, _("Output only the hex-encoded transaction id of the resultant transaction."))
-        .addDebugArg("", optionalBool, "Read hex-encoded Nexa transaction from stdin.");
+        .addDebugArg("", optionalBool, "Read hex-encoded SMIB transaction from stdin.");
 }
 
 ConfigFile::ConfigFile(CTweakMap *pTweaks) : AllowedArgs(false)

@@ -444,7 +444,7 @@ CTweak<bool> fastBlockTemplate("mining.fastBlockTemplate",
         DEFAULT_FASTBLOCKTEMPLATE));
 
 CTweakRef<uint64_t> miningForkTime("consensus.fork2Time",
-    "Time in seconds since the epoch to initiate the Nexa Fork2 protocol upgrade.  A "
+    "Time in seconds since the epoch to initiate the Fork2 protocol upgrade.  A "
     "setting of 0 will turn on the fork at the appropriate time.",
     &nMiningForkTime,
     &ForkTimeValidator);

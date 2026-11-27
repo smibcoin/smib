@@ -938,7 +938,7 @@ UniValue createrawtransaction(const UniValue &params, bool fHelp)
             CTxDestination destination = DecodeDestination(name_);
             if (!IsValidDestination(destination))
             {
-                throw JSONRPCError(RPC_INVALID_ADDRESS_OR_KEY, std::string("Invalid Nexa address: ") + name_);
+                throw JSONRPCError(RPC_INVALID_ADDRESS_OR_KEY, std::string("Invalid SMIB address: ") + name_);
             }
 
             if (!destinations.insert(destination).second)

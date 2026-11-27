@@ -1851,7 +1851,7 @@ void ThreadMapPort()
             }
         }
 
-        string strDesc = "Nexa " + FormatFullVersion();
+        string strDesc = "SMIB " + FormatFullVersion();
 
         while (true)
         {

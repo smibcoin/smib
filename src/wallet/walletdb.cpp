@@ -1047,7 +1047,7 @@ bool RestoreWallet(const CWallet &wallet, const string &strSrc)
         {
             bool fRet = uiInterface.ThreadSafeMessageBox(
                 strprintf(_("\"Restore Wallet\" succeeded and a backup of the previous wallet was saved to: "
-                            "%s.\n\n\nWhen you click \"OK\" Nexa will shutdown to complete the process."),
+                            "%s.\n\n\nWhen you click \"OK\" SMIB will shutdown to complete the process."),
                     pathBak),
                 "", CClientUIInterface::MSG_INFORMATION | CClientUIInterface::BTN_OK | CClientUIInterface::MODAL);
             if (fRet)

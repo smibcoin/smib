@@ -595,7 +595,7 @@ bool CWallet::Verify()
     {
         if (GetBoolArg("-usehd", DEFAULT_USE_HD_WALLET))
             return InitError(
-                _("You can not run \"-salvagewallet\" as an HD wallet.\n\nPlease relaunch Nexa with \"-usehd=0\"."));
+                _("You can not run \"-salvagewallet\" as an HD wallet.\n\nPlease relaunch SMIB with \"-usehd=0\"."));
 
         // Recover readable keypairs:
         if (!CWalletDB::Recover(bitdb, walletFile, true))
