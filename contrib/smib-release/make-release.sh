@@ -73,6 +73,7 @@ git diff --quiet "$WIN_COMMIT" HEAD -- $COMPILED \
 [ "$SETUP" -nt "$WIN/src/smibd.exe" ] || die "the Windows installer is older than smibd.exe: run make deploy in $WIN"
 echo "Windows build: tree at $(git rev-parse --short "$WIN_COMMIT"), compiled code identical to HEAD"
 
+case "$VERSION" in smib-*) NAME="$VERSION" ;; *) NAME="smib-$VERSION" ;; esac  # no "smib-smib-v1.0.0"
 OUT="$OUT_BASE/$VERSION"
 [ -e "$OUT" ] && die "$OUT already exists (remove it or choose another --version)"
 mkdir -p "$OUT"
@@ -80,23 +81,23 @@ STAGE=$(mktemp -d)
 trap 'rm -rf "$STAGE"' EXIT
 
 # --- Linux tarball
-L="$STAGE/smib-$VERSION"
+L="$STAGE/$NAME"
 mkdir -p "$L/bin" "$L/share/doc/smib"
 for p in smibd smib-cli smib-tx smib-miner; do strip -o "$L/bin/$p" "src/$p"; done
 strip -o "$L/bin/smib-qt" src/qt/smib-qt
 cp README.md COPYING "$L/"
 cp doc/smib/*.md "$L/share/doc/smib/"
-tar -C "$STAGE" --owner=0 --group=0 --sort=name -czf "$OUT/smib-$VERSION-x86_64-linux-gnu.tar.gz" "smib-$VERSION"
+tar -C "$STAGE" --owner=0 --group=0 --sort=name -czf "$OUT/$NAME-x86_64-linux-gnu.tar.gz" "$NAME"
 
 # --- Windows installer + zip
-cp "$SETUP" "$OUT/smib-$VERSION-win64-setup.exe"
-W="$STAGE/smib-$VERSION-win64"
+cp "$SETUP" "$OUT/$NAME-win64-setup.exe"
+W="$STAGE/$NAME-win64"
 mkdir -p "$W/doc"
 cp "$WIN"/release/*.exe "$W/"
 x86_64-w64-mingw32-strip -o "$W/smib-tx.exe" "$WIN/src/smib-tx.exe"
 x86_64-w64-mingw32-strip -o "$W/smib-miner.exe" "$WIN/src/smib-miner.exe"
 cp doc/README_windows.txt "$W/readme.txt"; cp COPYING "$W/COPYING.txt"; cp doc/smib/*.md "$W/doc/"
-( cd "$STAGE" && python3 - "smib-$VERSION-win64" "$OUT/smib-$VERSION-win64.zip" <<'EOF'
+( cd "$STAGE" && python3 - "$NAME-win64" "$OUT/$NAME-win64.zip" <<'EOF'
 import os, sys, zipfile
 src, dst = sys.argv[1], sys.argv[2]
 with zipfile.ZipFile(dst, "w", zipfile.ZIP_DEFLATED) as z:
@@ -133,7 +134,7 @@ GENESIS="(not launched yet: no mainnet genesis record in doc/smib/genesis.md)"
   echo
   echo "## Check your download"
   echo
-  echo "- Windows (PowerShell): \`Get-FileHash .\\smib-$VERSION-win64-setup.exe -Algorithm SHA256\` must print the value above."
+  echo "- Windows (PowerShell): \`Get-FileHash .\\$NAME-win64-setup.exe -Algorithm SHA256\` must print the value above."
   echo "- Linux: put SHA256SUMS next to the files and run \`sha256sum --ignore-missing -c SHA256SUMS\`."
   [ "$SIGN" = 1 ] && echo "- Signature: \`gpg --verify SHA256SUMS.asc SHA256SUMS\` (signing key published on smibcoin.com)."
   echo "- After installing, \`smibd -version\` (or Help > About in the wallet) shows the commit."

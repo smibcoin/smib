@@ -264,6 +264,10 @@ if [ "$COMMIT" = 1 ]; then
   git commit -q -m "Mainnet launch: genesis $HASH (time $G), launch time $T" || die "git commit failed"
   git log --oneline -1
   if [ -n "$TAG" ]; then git tag -a "$TAG" -m "SMIB mainnet launch, genesis $HASH" || die "git tag failed"; echo "tagged $TAG"; fi
+  # Relink so the programs report the committed version (the step-5 build was made before the commit and says
+  # "-dirty"; make-release.sh refuses such builds). Only the version file recompiles: about a minute.
+  make -j"$(nproc)" > "$LOG/make3.log" 2>&1 || die "make after the commit failed (see $LOG/make3.log)"
+  echo "programs now report: $(src/smibd -version | head -1)"
   if [ "$WINDOWS" = 1 ]; then
     step "10b. Windows installer (~/smib-win)"
     REV=$(git rev-parse HEAD)
