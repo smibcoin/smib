@@ -21,7 +21,7 @@ if [ -s "$ANCHOR_FILE" ]; then ANCHOR_ARG="-testnetanchortime=$(cat "$ANCHOR_FIL
 A="-testnet"
 B="-testnet -datadir=$HOME/smib-testnet-b -port=7340 -rpcport=7339"
 
-stop_nodes() { "$SRC/nexa-cli" $A stop 2>/dev/null; "$SRC/nexa-cli" $B stop 2>/dev/null; sleep 4; }
+stop_nodes() { "$SRC/smib-cli" $A stop 2>/dev/null; "$SRC/smib-cli" $B stop 2>/dev/null; sleep 4; }
 
 case "${1:-status}" in
   start)
@@ -30,10 +30,10 @@ case "${1:-status}" in
     # -maxtipage: a node whose newest block is older than this (default 24 h) thinks it is still downloading
     # the chain and refuses getminingcandidate. A fresh test chain's tip is the genesis block (2026-11-25), so
     # allow 10 years. (Same problem at mainnet launch: see CLAUDE.md "Launch requirements".)
-    "$SRC/nexad" $A $ANCHOR_ARG -maxtipage=315360000 -daemon -addnode=127.0.0.1:7340
-    "$SRC/nexad" $B $ANCHOR_ARG -maxtipage=315360000 -daemon -addnode=127.0.0.1:7330
+    "$SRC/smibd" $A $ANCHOR_ARG -maxtipage=315360000 -daemon -addnode=127.0.0.1:7340
+    "$SRC/smibd" $B $ANCHOR_ARG -maxtipage=315360000 -daemon -addnode=127.0.0.1:7330
     for i in $(seq 1 60); do
-      "$SRC/nexa-cli" $A getblockcount >/dev/null 2>&1 && "$SRC/nexa-cli" $B getblockcount >/dev/null 2>&1 && break
+      "$SRC/smib-cli" $A getblockcount >/dev/null 2>&1 && "$SRC/smib-cli" $B getblockcount >/dev/null 2>&1 && break
       sleep 1
     done
     sleep 3
@@ -49,6 +49,6 @@ esac
 for n in A B; do
   eval args=\$$n
   printf "node %s: " "$n"
-  "$SRC/nexa-cli" $args getblockchaininfo 2>/dev/null | grep -E '"blocks"|"difficulty"' | tr -d ' \n'
-  printf " peers=%s\n" "$("$SRC/nexa-cli" $args getconnectioncount 2>/dev/null || echo down)"
+  "$SRC/smib-cli" $args getblockchaininfo 2>/dev/null | grep -E '"blocks"|"difficulty"' | tr -d ' \n'
+  printf " peers=%s\n" "$("$SRC/smib-cli" $args getconnectioncount 2>/dev/null || echo down)"
 done

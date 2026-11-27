@@ -790,7 +790,7 @@ UniValue dumpwallet(const UniValue &params, bool fHelp)
             "\nDumps all wallet keys in a human-readable format to a server-side file. This does not allow overwriting "
             "existing files.\n"
             "\nArguments:\n"
-            "1. \"filename\"    (string, required) The filename with path (either absolute or relative to nexad)\n"
+            "1. \"filename\"    (string, required) The filename with path (either absolute or relative to smibd)\n"
             "\nResult:\n"
             "{                           (json object)\n"
             "  \"filename\" : {        (string) The filename with full absolute path\n"

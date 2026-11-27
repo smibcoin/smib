@@ -7,7 +7,7 @@
 #   smib-service.sh status   show what is running
 #
 # What "run" does:
-#   * starts the node(s): testnet = the 2-node test network (testnet.sh); mainnet = one nexad
+#   * starts the node(s): testnet = the 2-node test network (testnet.sh); mainnet = one smibd
 #   * starts the pool (echelon_bridge.py) and restarts it if it dies (backs off if it keeps crashing)
 #   * restarts the node(s) if RPC stops answering
 #   * runs payouts.py every PAYOUT_INTERVAL seconds: a DRY RUN unless PAY=1 in the config
@@ -22,7 +22,7 @@ CONF="${SMIB_SERVICE_CONF:-$HOME/.smib/service.conf}"
 
 # ---------- defaults (override in the config file) ----------
 NETWORK=testnet          # testnet | mainnet
-NODE_ARGS=""             # extra nexad arguments (mainnet), e.g. -maxtipage=315360000 at launch
+NODE_ARGS=""             # extra smibd arguments (mainnet), e.g. -maxtipage=315360000 at launch
 POOL_ARGS=""             # extra echelon_bridge.py arguments, e.g. --address smib:... or --stats-listen
 PAYOUT_ARGS=""           # extra payouts.py arguments, e.g. --min-payout 500
 PAYOUT_INTERVAL=600      # seconds between payout runs (0 = never)
@@ -32,8 +32,8 @@ CHECK_INTERVAL=15        # seconds between health checks
 [ -f "$CONF" ] && . "$CONF"
 
 case "$NETWORK" in
-  testnet) RPC_URL=http://127.0.0.1:7329; DATADIR="$HOME/.smib/testnet"; CLI=("$NEXA/src/nexa-cli" -testnet) ;;
-  mainnet) RPC_URL=http://127.0.0.1:7327; DATADIR="$HOME/.smib";         CLI=("$NEXA/src/nexa-cli") ;;
+  testnet) RPC_URL=http://127.0.0.1:7329; DATADIR="$HOME/.smib/testnet"; CLI=("$NEXA/src/smib-cli" -testnet) ;;
+  mainnet) RPC_URL=http://127.0.0.1:7327; DATADIR="$HOME/.smib";         CLI=("$NEXA/src/smib-cli") ;;
   *) echo "NETWORK must be testnet or mainnet (got '$NETWORK')"; exit 1 ;;
 esac
 # Separate pool state per network, so testnet shares can never be paid with mainnet coins.
@@ -52,7 +52,7 @@ start_nodes() {
   if [ "$NETWORK" = testnet ]; then
     "$DIR/testnet.sh" start >> "$SLOG" 2>&1
   else
-    "$NEXA/src/nexad" -daemon $NODE_ARGS >> "$SLOG" 2>&1
+    "$NEXA/src/smibd" -daemon $NODE_ARGS >> "$SLOG" 2>&1
   fi
   for _ in $(seq 1 120); do node_ok && return 0; sleep 1; done
   return 1

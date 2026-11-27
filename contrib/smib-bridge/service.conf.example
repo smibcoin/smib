@@ -13,7 +13,7 @@ PAYOUT_ARGS=""           # e.g. "--min-payout 500 --fee 0.02"
 #   POOL_ARGS="--address smib:..."
 POOL_ARGS=""
 
-# Extra nexad arguments (mainnet only). At launch, while the genesis block is older than 24 h, the node
+# Extra smibd arguments (mainnet only). At launch, while the genesis block is older than 24 h, the node
 # refuses to hand out mining work until block 1 exists; this lifts that (see CLAUDE.md "Launch requirement"):
 #   NODE_ARGS="-maxtipage=315360000"
 NODE_ARGS=""

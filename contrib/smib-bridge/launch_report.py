@@ -4,7 +4,7 @@ then 15-minute windows (blocks found vs the 7.5 expected, average difficulty).
 Usage: launch_report.py [anchor_unix_time]   (default: ~/.smib/testnet-anchor)"""
 import json, os, subprocess, sys
 
-CLI = [os.path.expanduser("~/nexa/src/nexa-cli"), "-testnet"]
+CLI = [os.path.expanduser("~/nexa/src/smib-cli"), "-testnet"]
 
 def rpc(*args):
     return json.loads(subprocess.check_output(CLI + [str(a) for a in args]))

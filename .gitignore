@@ -10,10 +10,10 @@ src/test/test_bitcoin
 src/test/test_bitcoin_fuzzy
 src/qt/test/test_bitcoin-qt
 src/qt/test/test_nexa-qt
-src/nexad
-src/nexa-cli
-src/nexa-tx
-src/nexa-miner
+src/smibd
+src/smib-cli
+src/smib-tx
+src/smib-miner
 src/bench/bench_nexa
 src/test/test_nexa
 src/test/test_nexa_fuzzy
@@ -98,7 +98,7 @@ Makefile.am.user
 Makefile
 bitcoin-qt
 Bitcoin-Qt.app
-nexa-qt
+smib-qt
 Nexa-Qt.app
 
 # Unit-tests

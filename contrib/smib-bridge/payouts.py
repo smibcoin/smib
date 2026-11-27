@@ -236,7 +236,7 @@ class Payouts:
 
 def main():
     p = argparse.ArgumentParser(description="SMIB pool PPLNS payouts")
-    p.add_argument("--rpc-url", default="http://127.0.0.1:7329", help="nexad RPC URL (SMIB testnet: 7329)")
+    p.add_argument("--rpc-url", default="http://127.0.0.1:7329", help="smibd RPC URL (SMIB testnet: 7329)")
     p.add_argument("--datadir", default=os.path.expanduser("~/.smib/testnet"), help="node data dir holding .cookie")
     p.add_argument("--rpc-user"), p.add_argument("--rpc-password")
     p.add_argument("--share-log", default="~/smib-shares.jsonl")

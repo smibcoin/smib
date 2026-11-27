@@ -26,10 +26,10 @@ AC_CONFIG_HEADERS([src/config/nexa-config.h])
 AC_CONFIG_AUX_DIR([build-aux])
 AC_CONFIG_MACRO_DIR([build-aux/m4])
 
-BITCOIN_DAEMON_NAME=nexad
-BITCOIN_GUI_NAME=nexa-qt
-BITCOIN_CLI_NAME=nexa-cli
-BITCOIN_TX_NAME=nexa-tx
+BITCOIN_DAEMON_NAME=smibd
+BITCOIN_GUI_NAME=smib-qt
+BITCOIN_CLI_NAME=smib-cli
+BITCOIN_TX_NAME=smib-tx
 
 dnl Unless the user specified ARFLAGS, force it to be cr
 AC_ARG_VAR([ARFLAGS], [Flags for the archiver, defaults to <cr> if not set])

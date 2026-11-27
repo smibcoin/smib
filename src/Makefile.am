@@ -94,11 +94,11 @@ TESTS =
 BENCHMARKS =
 
 if BUILD_BITCOIND
-  bin_PROGRAMS += nexad
+  bin_PROGRAMS += smibd
 endif
 
 if BUILD_BITCOIN_UTILS
-  bin_PROGRAMS += nexa-cli nexa-tx nexa-miner
+  bin_PROGRAMS += smib-cli smib-tx smib-miner
 endif
 
 .PHONY: FORCE check-symbols check-security check-formatting
@@ -695,17 +695,17 @@ nodist_libnexa_util_a_SOURCES = $(srcdir)/obj/build.h
 #
 
 if !BUILD_ONLY_LIBNEXA
-# nexad binary #
-nexad_SOURCES = nexad.cpp
-nexad_CPPFLAGS = $(AM_CPPFLAGS) $(NEXA_INCLUDES)
-nexad_CXXFLAGS = $(AM_CXXFLAGS) $(PIE_FLAGS)
-nexad_LDFLAGS = $(RELDFLAGS) $(AM_LDFLAGS) $(LIBTOOL_APP_LDFLAGS) $(PTHREAD_FLAGS)
+# smibd binary (SMIB: was nexad) #
+smibd_SOURCES = nexad.cpp
+smibd_CPPFLAGS = $(AM_CPPFLAGS) $(NEXA_INCLUDES)
+smibd_CXXFLAGS = $(AM_CXXFLAGS) $(PIE_FLAGS)
+smibd_LDFLAGS = $(RELDFLAGS) $(AM_LDFLAGS) $(LIBTOOL_APP_LDFLAGS) $(PTHREAD_FLAGS)
 
 if TARGET_WINDOWS
-nexad_SOURCES += nexad-res.rc
+smibd_SOURCES += nexad-res.rc
 endif
 
-nexad_LDADD = \
+smibd_LDADD = \
   $(LIBNEXA_SERVER) \
   $(LIBNEXA_COMMON) \
   $(LIBUNIVALUE) \
@@ -722,19 +722,19 @@ nexad_LDADD = \
   $(LIBSECP256K1)
 
 
-nexad_LDADD += $(BOOST_LIBS) $(BDB_LIBS) $(MINIUPNPC_LIBS) $(EVENT_PTHREADS_LIBS) $(EVENT_LIBS) $(ZMQ_LIBS)
+smibd_LDADD += $(BOOST_LIBS) $(BDB_LIBS) $(MINIUPNPC_LIBS) $(EVENT_PTHREADS_LIBS) $(EVENT_LIBS) $(ZMQ_LIBS)
 
-# nexa-cli binary #
-nexa_cli_SOURCES = nexa-cli.cpp
-nexa_cli_CPPFLAGS = $(AM_CPPFLAGS) $(NEXA_INCLUDES) $(EVENT_CFLAGS)
-nexa_cli_CXXFLAGS = $(AM_CXXFLAGS) $(PIE_FLAGS)
-nexa_cli_LDFLAGS = $(RELDFLAGS) $(AM_LDFLAGS) $(LIBTOOL_APP_LDFLAGS) $(PTHREAD_FLAGS)
+# smib-cli binary (SMIB: was nexa-cli) #
+smib_cli_SOURCES = nexa-cli.cpp
+smib_cli_CPPFLAGS = $(AM_CPPFLAGS) $(NEXA_INCLUDES) $(EVENT_CFLAGS)
+smib_cli_CXXFLAGS = $(AM_CXXFLAGS) $(PIE_FLAGS)
+smib_cli_LDFLAGS = $(RELDFLAGS) $(AM_LDFLAGS) $(LIBTOOL_APP_LDFLAGS) $(PTHREAD_FLAGS)
 
 if TARGET_WINDOWS
-nexa_cli_SOURCES += nexa-cli-res.rc
+smib_cli_SOURCES += nexa-cli-res.rc
 endif
 
-nexa_cli_LDADD = \
+smib_cli_LDADD = \
   $(LIBNEXA_CLI) \
   $(LIBUNIVALUE) \
   $(LIBNEXA_UTIL) \
@@ -743,20 +743,20 @@ nexa_cli_LDADD = \
   $(LIBNEXA_CRYPTO_AVX2) \
   $(LIBNEXA_FALCON)
 
-nexa_cli_LDADD += $(BOOST_LIBS) $(EVENT_LIBS)
+smib_cli_LDADD += $(BOOST_LIBS) $(EVENT_LIBS)
 #
 
-# nexa tx binary #
-nexa_tx_SOURCES = nexa-tx.cpp
-nexa_tx_CPPFLAGS = $(AM_CPPFLAGS) $(NEXA_INCLUDES)
-nexa_tx_CXXFLAGS = $(AM_CXXFLAGS) $(PIE_FLAGS)
-nexa_tx_LDFLAGS = $(RELDFLAGS) $(AM_LDFLAGS) $(LIBTOOL_APP_LDFLAGS) $(PTHREAD_FLAGS)
+# smib-tx binary (SMIB: was nexa-tx) #
+smib_tx_SOURCES = nexa-tx.cpp
+smib_tx_CPPFLAGS = $(AM_CPPFLAGS) $(NEXA_INCLUDES)
+smib_tx_CXXFLAGS = $(AM_CXXFLAGS) $(PIE_FLAGS)
+smib_tx_LDFLAGS = $(RELDFLAGS) $(AM_LDFLAGS) $(LIBTOOL_APP_LDFLAGS) $(PTHREAD_FLAGS)
 
 if TARGET_WINDOWS
-nexa_tx_SOURCES += nexa-tx-res.rc
+smib_tx_SOURCES += nexa-tx-res.rc
 endif
 
-nexa_tx_LDADD = \
+smib_tx_LDADD = \
   $(LIBUNIVALUE) \
   $(LIBNEXA_COMMON) \
   $(LIBNEXA_UTIL) \
@@ -766,11 +766,11 @@ nexa_tx_LDADD = \
   $(LIBNEXA_FALCON) \
   $(LIBSECP256K1)
 
-nexa_tx_LDADD += $(BOOST_LIBS)
+smib_tx_LDADD += $(BOOST_LIBS)
 #
 
-# nexa-miner binary #
-nexa_miner_SOURCES = nexa-miner.cpp \
+# smib-miner binary (SMIB: was nexa-miner) #
+smib_miner_SOURCES = nexa-miner.cpp \
   pow.cpp \
   arith_uint256.cpp \
   arith_uint256.h \
@@ -778,15 +778,15 @@ nexa_miner_SOURCES = nexa-miner.cpp \
   uint256.h
 
 
-nexa_miner_CPPFLAGS = $(AM_CPPFLAGS) $(NEXA_INCLUDES) $(EVENT_CFLAGS)
-nexa_miner_CXXFLAGS = $(AM_CXXFLAGS) $(PIE_FLAGS)
-nexa_miner_LDFLAGS = $(RELDFLAGS) $(AM_LDFLAGS) $(LIBTOOL_APP_LDFLAGS) $(PTHREAD_FLAGS)
+smib_miner_CPPFLAGS = $(AM_CPPFLAGS) $(NEXA_INCLUDES) $(EVENT_CFLAGS)
+smib_miner_CXXFLAGS = $(AM_CXXFLAGS) $(PIE_FLAGS)
+smib_miner_LDFLAGS = $(RELDFLAGS) $(AM_LDFLAGS) $(LIBTOOL_APP_LDFLAGS) $(PTHREAD_FLAGS)
 
 if TARGET_WINDOWS
-nexa_miner_SOURCES += nexa-miner-res.rc
+smib_miner_SOURCES += nexa-miner-res.rc
 endif
 
-nexa_miner_LDADD = \
+smib_miner_LDADD = \
   $(LIBNEXA_CLI) \
   $(LIBUNIVALUE) \
   $(LIBNEXA_COMMON) \
@@ -797,7 +797,7 @@ nexa_miner_LDADD = \
   $(LIBNEXA_FALCON) \
   $(LIBSECP256K1)
 
-nexa_miner_LDADD += $(BOOST_LIBS) $(EVENT_LIBS)
+smib_miner_LDADD += $(BOOST_LIBS) $(EVENT_LIBS)
 endif # not BUILD_ONLY_LIBNEXA
 
 # nexa library #

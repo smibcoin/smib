@@ -155,9 +155,9 @@ int main(int argc, char *argv[])
     {
         /* clang-format off */
         std::string usage = "\n" +
-                        _("Usage:") + " nexa-cli [options] <command>         " + _("Send command to") + " " +  PACKAGE_NAME + " daemon\n" +
-                        _("or:") + "    nexa-cli [options] help              " + _("List commands") + "\n" +
-                        _("or:") + "    nexa-cli [options] help <command>    " + _("Get help for a command") + "\n";
+                        _("Usage:") + " smib-cli [options] <command>         " + _("Send command to") + " " +  PACKAGE_NAME + " daemon\n" +
+                        _("or:") + "    smib-cli [options] help              " + _("List commands") + "\n" +
+                        _("or:") + "    smib-cli [options] help <command>    " + _("Get help for a command") + "\n";
         /* clang-format on */
 
         int ret = AppInitRPC("RPC client", usage, AllowedArgs::NexaCli(), argc, argv);

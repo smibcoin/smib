@@ -5,21 +5,21 @@ SMIB Echelon stratum pool server (share-verifying; for testnets and as the base 
 Lets NexaPow stratum miners (ASICs such as the "Matches"/Matchbox, or GPU miners that speak Nexa's
 Echelon protocol) mine against a SMIB node:
 
-    miner  --(Echelon/stratum, TCP)-->  this pool  --(JSON-RPC)-->  nexad
+    miner  --(Echelon/stratum, TCP)-->  this pool  --(JSON-RPC)-->  smibd
 
 How it works
-  * Work:   nexad RPC getminingcandidate -> {id, headerCommitment, nBits}
+  * Work:   smibd RPC getminingcandidate -> {id, headerCommitment, nBits}
             -> mining.notify [job_id, headerCommitment (byte-reversed), nBits, time, true]
   * Shares: mining.submit [worker, job_id, nonce(16 bytes hex), time]
             The pool checks the NexaPow itself (nexapow.py) against the miner's share target.
-            Only shares that also meet the block target go to nexad (submitminingsolution).
-            nexad discards a candidate after ANY submission, so checking locally is what allows
+            Only shares that also meet the block target go to smibd (submitminingsolution).
+            smibd discards a candidate after ANY submission, so checking locally is what allows
             low share difficulty: jobs stay valid until the chain tip changes.
   * Wire details (verified on an IniMiner/Matches ASIC and against nexapool.io):
       - notify "clean" is a JSON boolean (IniMiner ignores the string "true");
-      - the miner hashes the commitment hex byte-for-byte, so we send nexad's headerCommitment reversed;
+      - the miner hashes the commitment hex byte-for-byte, so we send smibd's headerCommitment reversed;
       - the submitted nonce hex goes to submitminingsolution unchanged;
-      - messages carry "jsonrpc": "2.0"; difficulty units match nexad's "difficulty" (diff 1 ~ 2^32 hashes).
+      - messages carry "jsonrpc": "2.0"; difficulty units match smibd's "difficulty" (diff 1 ~ 2^32 hashes).
   * Share difficulty: vardiff, aiming at one share per --share-interval seconds per miner.
   * Accounting: every accepted share is appended to --share-log as one JSON line
     {"t", "worker", "diff", "achieved", "height", "job", "block"} for a later payout step.
@@ -43,8 +43,8 @@ import stats_page  # noqa: E402
 
 log = logging.getLogger("pool")
 
-# Jobs kept valid for the current chain tip. Must stay below nexad's mining.maxCandidates (default 10,
-# DEFAULT_MAX_MINING_CANDIDATES in src/policy/policy.h): nexad forgets older candidates, and a block found on
+# Jobs kept valid for the current chain tip. Must stay below smibd's mining.maxCandidates (default 10,
+# DEFAULT_MAX_MINING_CANDIDATES in src/policy/policy.h): smibd forgets older candidates, and a block found on
 # a forgotten candidate is refused ("id not found (stale candidate)").
 JOBS_PER_TIP = 8
 VARDIFF_MIN_SHARES = 8  # shares needed before vardiff judges a miner's rate (unless 4 retarget periods pass)
@@ -56,7 +56,7 @@ def bits_to_difficulty(bits):
 
 
 class Node:
-    """Minimal JSON-RPC client for nexad (cookie or user/password auth)."""
+    """Minimal JSON-RPC client for smibd (cookie or user/password auth)."""
 
     def __init__(self, url, cookie_file=None, user=None, password=None):
         self.url = url
@@ -68,7 +68,7 @@ class Node:
         if self.user is not None:
             cred = f"{self.user}:{self.password}"
         else:
-            with open(self.cookie_file) as f:  # re-read: the cookie changes when nexad restarts
+            with open(self.cookie_file) as f:  # re-read: the cookie changes when smibd restarts
                 cred = f.read().strip()
         return "Basic " + base64.b64encode(cred.encode()).decode()
 
@@ -80,7 +80,7 @@ class Node:
         try:
             with urllib.request.urlopen(req, timeout=30) as r:
                 resp = json.loads(r.read())
-        except urllib.error.HTTPError as e:  # nexad returns HTTP 500 with a JSON error body
+        except urllib.error.HTTPError as e:  # smibd returns HTTP 500 with a JSON error body
             resp = json.loads(e.read())
         if resp.get("error"):
             raise RuntimeError(f"{method}: {resp['error']}")
@@ -132,7 +132,7 @@ class Pool:
         """Make a new job when the chain tip changed, or (same tip) when the current job is older than
         --job-refresh seconds and the node's template changed (new transactions, newer time).
 
-        Every job goes out with clean = true, which makes miners drop their current work. nexad builds a
+        Every job goes out with clean = true, which makes miners drop their current work. smibd builds a
         new candidate every ~30 s (mining.minCandidateInterval) even without a new block; passing each one
         on made the Matchbox restart every 30 s (wire fact 8), so same-tip refreshes are rate-limited."""
         params = [None, self.args.address] if self.args.address else []
@@ -184,7 +184,7 @@ class Pool:
             await self.refresh_job(force)
             try:
                 await asyncio.wait_for(self.refresh_event.wait(), timeout=self.args.poll)
-                force = True  # a block was submitted: nexad dropped that candidate, get new work now
+                force = True  # a block was submitted: smibd dropped that candidate, get new work now
             except asyncio.TimeoutError:
                 force = False
             self.refresh_event.clear()
@@ -240,7 +240,7 @@ class Pool:
                 res = await self.rpc("submitminingsolution", [{"id": job.cand_id, "nonce": nonce_hex}])
             except Exception as e:
                 res = f"rpc error: {e}"
-            # nexad drops a candidate after any submission: hand out fresh work straight away
+            # smibd drops a candidate after any submission: hand out fresh work straight away
             self.jobs.pop(job_id, None)
             self.refresh_event.set()
             if res is None or (isinstance(res, dict) and not res.get("result")):
@@ -251,7 +251,7 @@ class Pool:
                          job.height, client.worker, achieved, self.block_diff, nonce_hex)
             else:
                 # The pool's own check said "block", so a node rejection means a bug, a race with another
-                # block, or a candidate nexad already forgot (see JOBS_PER_TIP); log loudly. The miner still
+                # block, or a candidate smibd already forgot (see JOBS_PER_TIP); log loudly. The miner still
                 # gets credit for the share.
                 self.stats["node_rejected"] += 1
                 log.warning("node REJECTED a block that passed the pool's PoW check (job %s, candidate %s): %s",
@@ -420,7 +420,7 @@ async def main():
     p = argparse.ArgumentParser(description="SMIB Echelon stratum pool (share-verifying)")
     p.add_argument("--listen", default="0.0.0.0", help="address to listen on (default 0.0.0.0)")
     p.add_argument("--port", type=int, default=7350, help="stratum port (default 7350)")
-    p.add_argument("--rpc-url", default="http://127.0.0.1:7329", help="nexad RPC URL (SMIB testnet: 7329)")
+    p.add_argument("--rpc-url", default="http://127.0.0.1:7329", help="smibd RPC URL (SMIB testnet: 7329)")
     p.add_argument("--datadir", default=os.path.expanduser("~/.smib/testnet"),
                    help="node data dir holding .cookie (default ~/.smib/testnet)")
     p.add_argument("--rpc-user"), p.add_argument("--rpc-password")

@@ -658,7 +658,7 @@ CTweak<bool> feeEstimationTweak("wallet.feeEstimation",
 
 // Should we get an estimate for how much fee we need to get into the next block */
 CTweak<bool> tokenWhitelist("wallet.tokenWhitelist",
-    "Is token whitelisting enabled (default in nexad: false, default in QT: true)",
+    "Is token whitelisting enabled (default in smibd: false, default in QT: true)",
     false,
     &TokenWalletUpdater);
 

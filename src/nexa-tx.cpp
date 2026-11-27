@@ -80,7 +80,7 @@ static int AppInitRawTx(int argc, char *argv[])
     {
         // First part of help message is specific to this utility
         std::string strUsage =
-            strprintf(_("%s nexa-tx utility version"), _(PACKAGE_NAME)) + " " + FormatFullVersion() + "\n";
+            strprintf(_("%s smib-tx utility version"), _(PACKAGE_NAME)) + " " + FormatFullVersion() + "\n";
 
 
         if (mapArgs.count("-version"))
@@ -94,8 +94,8 @@ static int AppInitRawTx(int argc, char *argv[])
             return false;
         }
 
-        strUsage = "\n" + _("Usage:") + "\n" + "  nexa-tx [options] <hex-tx> [commands]  " +
-                   _("Update hex-encoded nexa transaction") + "\n" + "  nexa-tx [options] -create [commands]   " +
+        strUsage = "\n" + _("Usage:") + "\n" + "  smib-tx [options] <hex-tx> [commands]  " +
+                   _("Update hex-encoded SMIB transaction") + "\n" + "  smib-tx [options] -create [commands]   " +
                    _("Create hex-encoded nexa transaction") + "\n" + "\n";
 
         fprintf(stdout, "%s", strUsage.c_str());

@@ -7,7 +7,7 @@ NexaPow proof-of-work check in pure Python (standard library only), for the SMIB
     sig         = BCH-style Schnorr(key, sha256(mining_hash)), RFC6979 nonce with algo tag "Schnorr+SHA256  "
     pow         = sha256(sig), read as a little-endian 256-bit integer; valid if pow <= target
 
-The commitment is in nexad's internal byte order (the reverse of the headerCommitment hex that
+The commitment is in smibd's internal byte order (the reverse of the headerCommitment hex that
 getminingcandidate prints). Verified against the Nexa spec test vector and real IniMiner shares.
 
 Speed: both elliptic-curve multiplications are by the generator G, so we use a precomputed table
@@ -21,7 +21,7 @@ N = 0xFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFEBAAEDCE6AF48A03BBFD25E8CD0364141
 GX = 0x79BE667EF9DCBBAC55A06295CE870B07029BFCDB2DCE28D959F2815B16F81798
 GY = 0x483ADA7726A3C4655DA4FBFC0E1108A8FD17B448A68554199C47D08FFB10D4B8
 
-DIFF1_TARGET = 0xFFFF * 2**208  # Bitcoin-style difficulty 1; same units as nexad's "difficulty"
+DIFF1_TARGET = 0xFFFF * 2**208  # Bitcoin-style difficulty 1; same units as smibd's "difficulty"
 
 
 def _sha(b):
@@ -145,7 +145,7 @@ def pow_value(commitment_internal: bytes, nonce: bytes):
 
 
 def pow_value_from_display(commitment_display_hex: str, nonce: bytes):
-    """Same, with the commitment as nexad prints it (headerCommitment from getminingcandidate)."""
+    """Same, with the commitment as smibd prints it (headerCommitment from getminingcandidate)."""
     return pow_value(bytes.fromhex(commitment_display_hex)[::-1], nonce)
 
 

@@ -848,7 +848,7 @@ int main(int argc, char *argv[])
 
     try
     {
-        std::string appname("nexa-miner");
+        std::string appname("smib-miner");
         std::string usage = "\n" + _("Usage:") + "\n" + "  " + appname + " [options] " + "\n";
         ret = AppInitRPC("cpu miner", usage, NexaMinerArgs(), argc, argv);
         if (ret != CONTINUE_EXECUTION)

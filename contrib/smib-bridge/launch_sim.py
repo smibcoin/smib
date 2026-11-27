@@ -5,7 +5,7 @@ Compares the current rules (ASERT anchored at genesis: minimum difficulty,
 genesis timestamp, 2-day half-life) with proposed launch rules (anchor at a
 chosen launch time and launch difficulty, shorter half-life).
 Reports the first 24 h: blocks mined vs the 720 expected, coins issued, and the
-difficulty reached. Difficulty units are nexad's ("diff 1" = 2^32 hashes).
+difficulty reached. Difficulty units are smibd's ("diff 1" = 2^32 hashes).
 """
 import math, random
 

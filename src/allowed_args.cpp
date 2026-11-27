@@ -622,7 +622,7 @@ static void addElectrumOptions(AllowedArgs &allowedArgs)
         .addDebugArg("electrum.exec", requiredStr, "Path to electrum daemon executable")
         .addDebugArg("electrum.monitoring.port", requiredStr, "Port to bind monitoring service")
         .addDebugArg("electrum.monitoring.host", requiredStr, "Host to bind monitoring service")
-        .addDebugArg("electrum.daemon.host", requiredStr, "Host for nexad rpc");
+        .addDebugArg("electrum.daemon.host", requiredStr, "Host for smibd rpc");
 }
 
 static void addUiOptions(AllowedArgs &allowedArgs)

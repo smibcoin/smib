@@ -63,7 +63,7 @@ HelpMessageDialog::HelpMessageDialog(QWidget *parent, bool about) : QDialog(pare
     {
         setWindowTitle(tr("Command-line options"));
         QString header =
-            tr("Usage:") + "\n" + "  nexa-qt [" + tr("command-line options") + "]                     " + "\n";
+            tr("Usage:") + "\n" + "  smib-qt [" + tr("command-line options") + "]                     " + "\n";
         QTextCursor cursor(ui->helpMessage->document());
         cursor.insertText(version);
         cursor.insertBlock();

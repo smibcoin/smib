@@ -102,7 +102,7 @@ bool AppInit(int argc, char *argv[])
         }
         else
         {
-            strUsage += "\n" + _("Usage:") + "\n" + "  nexad [options]                     " +
+            strUsage += "\n" + _("Usage:") + "\n" + "  smibd [options]                     " +
                         strprintf(_("Start %s Daemon"), _(PACKAGE_NAME)) + "\n";
 
             strUsage += "\n" + allowedArgs.helpMessage();
@@ -168,7 +168,7 @@ bool AppInit(int argc, char *argv[])
 
         if (fCommandLine)
         {
-            fprintf(stderr, "Error: There is no RPC client functionality in nexad anymore. Use the nexa-cli "
+            fprintf(stderr, "Error: There is no RPC client functionality in smibd anymore. Use the smib-cli "
                             "utility instead.\n");
             return false;
         }
