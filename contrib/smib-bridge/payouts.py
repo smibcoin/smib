@@ -50,6 +50,42 @@ def fmt(sat):
     return f"{sat / COIN:,.2f}"
 
 
+def balances_from_db(db):
+    """address -> [payable, immature, paid] in satoshis, from an open payouts database."""
+    out = {}
+    for a, status, amt in db.execute(
+            "SELECT c.address, b.status, SUM(c.amount) FROM credits c JOIN blocks b ON b.height = c.height "
+            "GROUP BY c.address, b.status"):
+        p = out.setdefault(a, [0, 0, 0])
+        if status == "mature":
+            p[0] += amt
+        elif status == "immature":
+            p[1] += amt
+    for a, amt in db.execute("SELECT address, SUM(amount) FROM payouts GROUP BY address"):
+        p = out.setdefault(a, [0, 0, 0])
+        p[0] -= amt
+        p[2] += amt
+    return out
+
+
+def read_state(db_path):
+    """Read-only view for the stats page: (balances, {height: status}, pool fee kept), or None if there is
+    no payouts database yet."""
+    path = os.path.expanduser(db_path)
+    if not os.path.exists(path):
+        return None
+    db = sqlite3.connect(f"file:{path}?mode=ro", uri=True)
+    try:
+        bal = balances_from_db(db)
+        status = dict(db.execute("SELECT height, status FROM blocks").fetchall())
+        fee = db.execute("SELECT COALESCE(SUM(fee),0) FROM blocks WHERE status IN ('mature','immature')").fetchone()[0]
+        return bal, status, fee
+    except sqlite3.Error:
+        return None
+    finally:
+        db.close()
+
+
 def worker_address(worker):
     return worker.split(".", 1)[0].strip()
 
@@ -167,20 +203,7 @@ class Payouts:
 
     def balances(self):
         """address -> (payable, immature, paid) in satoshis."""
-        out = {}
-        for a, status, amt in self.db.execute(
-                "SELECT c.address, b.status, SUM(c.amount) FROM credits c JOIN blocks b ON b.height = c.height "
-                "GROUP BY c.address, b.status"):
-            p = out.setdefault(a, [0, 0, 0])
-            if status == "mature":
-                p[0] += amt
-            elif status == "immature":
-                p[1] += amt
-        for a, amt in self.db.execute("SELECT address, SUM(amount) FROM payouts GROUP BY address"):
-            p = out.setdefault(a, [0, 0, 0])
-            p[0] -= amt
-            p[2] += amt
-        return out
+        return balances_from_db(self.db)
 
     def pay(self):
         due = {a: b[0] for a, b in self.balances().items()

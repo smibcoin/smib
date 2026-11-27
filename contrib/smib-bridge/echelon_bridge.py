@@ -39,6 +39,7 @@ import urllib.request
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import nexapow  # noqa: E402
+import stats_page  # noqa: E402
 
 log = logging.getLogger("pool")
 
@@ -118,6 +119,9 @@ class Pool:
         self.block_diff = 0.0
         self.stats = {"shares": 0, "blocks": 0, "low": 0, "stale": 0, "dup": 0, "node_rejected": 0}
         self.work = {}  # worker -> credited difficulty since the last STATS line
+        self.stats_page = stats_page.Stats(args.share_log)  # read the log before appending to it
+        self.chain_info = None  # latest getblockchaininfo, for the stats page
+        self.args_spacing = 120  # SMIB block time target, seconds
         self.share_log = open(os.path.expanduser(args.share_log), "a", buffering=1)
 
     # ---------- node side ----------
@@ -156,6 +160,10 @@ class Pool:
                 log.info("new chain tip %s (height %d): older jobs are now stale", tip[:16], height - 1)
             self.jobs.clear()
             self.tip = tip
+            try:  # keep the stats page's chain height/difficulty current
+                self.chain_info = await self.rpc("getblockchaininfo")
+            except Exception:
+                pass
         self.job_counter += 1
         job = Job(f"{self.job_counter:x}", cand, height, tip)
         self.jobs[job.job_id] = job
@@ -188,11 +196,13 @@ class Pool:
         if job is None:
             self.stats["stale"] += 1
             client.rejected += 1
+            self.stats_page.on_reject(client.worker)
             log.info("stale share from %s (job %s no longer current)", client.worker, job_id)
             return [21, "Job not found (stale)", None]
         if nonce_hex in job.nonces:
             self.stats["dup"] += 1
             client.rejected += 1
+            self.stats_page.on_reject(client.worker)
             log.info("duplicate share from %s (job %s)", client.worker, job_id)
             return [22, "Duplicate share", None]
         job.nonces.add(nonce_hex)
@@ -210,6 +220,7 @@ class Pool:
         if powv is None or powv > share_target:
             self.stats["low"] += 1
             client.rejected += 1
+            self.stats_page.on_reject(client.worker)
             achieved = nexapow.difficulty_of(powv) if powv else 0.0
             log.info("low-difficulty share from %s: %.4g < %.4g", client.worker, achieved, share_diff)
             return [23, "Low difficulty share", None]
@@ -221,6 +232,7 @@ class Pool:
         self.share_log.write(json.dumps({
             "t": round(time.time(), 3), "worker": client.worker, "diff": share_diff,
             "achieved": float(f"{achieved:.6g}"), "height": job.height, "job": job_id, "block": is_block}) + "\n")
+        self.stats_page.on_share(client.worker, share_diff, job.height, False, achieved)
         log.debug("share from %s: diff %.4g achieved %.4g", client.worker, share_diff, achieved)
 
         if is_block:
@@ -233,6 +245,8 @@ class Pool:
             self.refresh_event.set()
             if res is None or (isinstance(res, dict) and not res.get("result")):
                 self.stats["blocks"] += 1
+                self.stats_page.blocks.append({"height": job.height, "worker": client.worker, "t": time.time(),
+                                               "achieved": achieved})
                 log.info("*** BLOCK ACCEPTED *** height=%d from %s  achieved difficulty %.4g (block %.4g)  nonce=%s",
                          job.height, client.worker, achieved, self.block_diff, nonce_hex)
             else:
@@ -256,6 +270,7 @@ class Pool:
             span, last = now - last, now
             try:
                 info = await self.rpc("getblockchaininfo")
+                self.chain_info = info
                 h, diff = info.get("blocks"), info.get("difficulty")
             except Exception:
                 h = diff = "?"
@@ -420,6 +435,12 @@ async def main():
                    help="with no new block, send a refreshed template (new transactions) at most this often, "
                         "in seconds; 0 = only on a new block (default 120)")
     p.add_argument("--share-log", default="~/smib-shares.jsonl", help="append accepted shares here (JSON lines)")
+    p.add_argument("--stats-listen", default="127.0.0.1",
+                   help="stats page address (default 127.0.0.1 = this machine only)")
+    p.add_argument("--stats-port", type=int, default=7351, help="stats page port (default 7351; 0 = off)")
+    p.add_argument("--payout-db", default="~/smib-pool.db", help="payouts.py database, read-only, for balances")
+    p.add_argument("--fee-percent", type=float, default=2.0, help="pool fee shown on the stats page (default 2)")
+    p.add_argument("--min-payout", type=float, default=1000, help="minimum payout shown on the stats page (SMIB)")
     p.add_argument("--debug", action="store_true", help="log every stratum message")
     args = p.parse_args()
 
@@ -432,8 +453,11 @@ async def main():
     log.info("connected to node: chain=%s height=%s", info.get("chain"), info.get("blocks"))
 
     pool = Pool(node, args)
+    pool.chain_info = info
     server = await asyncio.start_server(lambda r, w: Client(pool, r, w).run(), args.listen, args.port)
     log.info("Echelon stratum listening on %s:%d (share log %s)", args.listen, args.port, args.share_log)
+    if args.stats_port:
+        pool.stats_server = await stats_page.serve(pool, args.stats_listen, args.stats_port, log)
     asyncio.create_task(pool.work_loop())
     asyncio.create_task(pool.stats_loop())
     async with server:
