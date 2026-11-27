@@ -73,11 +73,16 @@ jobs:
             src/test/test_nexa --report_level=short
           fi
 
-      - name: Python tests (payouts, explorer, DNS seeder)
+      - name: Python tests (payouts, explorer, DNS seeder, pool attack tests)
         run: |
           python3 contrib/smib-bridge/payouts_test.py
+          python3 contrib/smib-bridge/payouts_safety_test.py
           python3 contrib/smib-explorer/explorer_test.py
           python3 contrib/smib-seeder/seeder_test.py --live
+          contrib/smib-bridge/testnet.sh start
+          sleep 10
+          python3 contrib/smib-bridge/pool_security_test.py
+          contrib/smib-bridge/testnet.sh stop
 
   windows:
     if: github.event_name == 'workflow_dispatch' && inputs.windows || startsWith(github.ref, 'refs/tags/')

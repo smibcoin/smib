@@ -11,6 +11,7 @@ and finally fetches every kind of page and API answer from the web server.
 import json
 import os
 import shutil
+import socket
 import subprocess
 import sys
 import tempfile
@@ -145,9 +146,31 @@ def main():
             in_pool = txidem in [t for t in node.call("getrawtxpool")] if row is None else False
             check(row is not None or in_pool, f"payment {txidem[:12]}… re-mined after the reorg (or back in the txpool)")
 
+        # ---- a reorg in the MIDDLE of a sync (security review E1): the node switches chains between two
+        # blocks of one indexing batch. The index must not keep the stale block underneath.
+        print("[reorg during a sync]")
+        mine(datadir, 4, A)
+        target = ix.db_tip() + 2
+        real_call = X.Node.call.__get__(node)
+        hooked = {"done": False}
+
+        def call_with_reorg(method, *params):
+            if method == "getblockhash" and params and params[0] == target and not hooked["done"]:
+                hooked["done"] = True
+                real_call("invalidateblock", real_call("getblockhash", target - 1))
+                mine(datadir, 6, C)
+            return real_call(method, *params)
+
+        node.call = call_with_reorg
+        while ix.sync_once(max_blocks=50):
+            pass
+        del node.call
+        check(hooked["done"], "the chain was switched in the middle of the batch")
+        consistency(ix, node, "after a reorg in the middle of a sync")
+
         # ---- web
         ex = X.Explorer(node, db_path, ix, "regtest")
-        srv = X.ThreadingHTTPServer(("127.0.0.1", 0), X.make_handler(ex))
+        srv = X.Server(("127.0.0.1", 0), X.make_handler(ex))
         threading.Thread(target=srv.serve_forever, daemon=True).start()
         base = f"http://127.0.0.1:{srv.server_address[1]}"
         print("[web]", base)
@@ -191,6 +214,32 @@ def main():
         unconf = cli(datadir, "sendtoaddress", C, "42")
         st, body, _ = get(base, f"/tx/{unconf}")
         check(st == 200 and "unconfirmed" in body and "42.00" in body, "unconfirmed (txpool) transaction page")
+
+        print("[web attacks]")
+        st, _, _ = get(base, "/block/%C2%B2")
+        check(st == 404, "/block/² (a digit-like character): 404, not a crash")
+        st, _, _ = get(base, f"/address/{B}%0A")
+        check(st == 404, "address with a trailing newline: 404")
+        st, body, _ = get(base, f"/address/{B}?page=99999999999999999999")
+        check(st == 200, "huge page number: clamped, 200")
+        st, body, hdr = get(base, "/api/tx/zzz")
+        check(st == 404 and hdr.get("Content-Type", "").startswith("application/json"), "API not-found answer is JSON")
+        node.cookie_file = "/nonexistent-dir/.cookie"  # the node is "down": RPC calls fail
+        st, body, _ = get(base, f"/tx/{idem}")
+        check(st == 500 and "nonexistent" not in body and "cookie" not in body.lower(),
+              "node failure: generic error page, no paths or internals")
+        st, body, hdr = get(base, f"/api/tx/{idem}")
+        check(st == 500 and json.loads(body) == {"error": "internal error"}, "node failure on the API: JSON error")
+        node.cookie_file = os.path.join(datadir, "regtest", ".cookie")
+        idle = [socket.create_connection(("127.0.0.1", srv.server_address[1])) for _ in range(70)]
+        time.sleep(1)
+        threads = threading.active_count()
+        check(threads <= 64 + 10, f"70 idle connections: at most 64 handler threads ({threads} threads)")
+        time.sleep(17)  # the 15 s socket timeout frees the slots
+        st, _, _ = get(base, "/")
+        check(st == 200, "after the idle connections time out, pages work again")
+        for s in idle:
+            s.close()
         srv.shutdown()
     finally:
         try:

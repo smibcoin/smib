@@ -104,14 +104,48 @@ def unit_tests():
     check(S.split_host_port("[2001:db8::1]:7328") == (ipaddress.ip_address("2001:db8::1"), 7328), "IPv6 host:port parsed")
     check(S.split_host_port("garbage") is None, "bad address ignored")
 
+    now = int(time.time())
+    good = {"version": 80008, "services": "0000000000000855", "conntime": now - 3600, "synced_blocks": 500}
+
     class FakeNode:
         def call(self, method):
-            return [{"addr": "8.8.4.4:7328", "inbound": False}, {"addr": "1.1.1.1:7328", "inbound": True},
-                    {"addr": "9.9.9.9:12345", "inbound": False}, {"addr": "10.0.0.2:7328", "inbound": False}]
+            if method == "getblockcount":
+                return 505
+            return [{"addr": "8.8.4.4:7328", "inbound": False, **good},
+                    {"addr": "1.1.1.1:7328", "inbound": True, **good},
+                    {"addr": "9.9.9.9:12345", "inbound": False, **good},
+                    {"addr": "10.0.0.2:7328", "inbound": False, **good},
+                    {"addr": "4.4.4.4:7328", "inbound": False, **good, "version": 0},                  # no handshake
+                    {"addr": "4.4.4.5:7328", "inbound": False, **good, "conntime": now - 10},         # just connected
+                    {"addr": "4.4.4.6:7328", "inbound": False, **good, "synced_blocks": 100},         # far behind
+                    {"addr": "4.4.4.7:7328", "inbound": False, **good, "services": "0000000000000000"}]  # not a full node
     p = S.Peers(keep=3600)
     p.update_from_node(FakeNode(), 7328, allow_private=False)
     check([str(i) for i in p.pick(4, 10)] == ["8.8.4.4"],
-          "only outbound peers on the default port with public addresses are served")
+          "only outbound, default-port, public, handshaken, long-connected, synced full nodes are served")
+
+    print("[security review fixes]")
+    anyq = parse_reply(r.answer(query("seed.smibcoin.com", S.T_ANY)))
+    check(anyq["rcode"] == 0 and anyq["an"] == 1, f"ANY gets one record (RFC 8482), not a big answer ({anyq['an']})")
+    r8 = S.Responder("seed.smibcoin.com", "ns.x", "h.x", peers)  # default answer count
+    d = parse_reply(r8.answer(query("seed.smibcoin.com", S.T_A)))
+    check(d["an"] <= 8 and d["len"] <= 200, f"default A answer is small ({d['an']} records, {d['len']} bytes)")
+    dotted = struct.pack(">HHHHHH", 1, 0x100, 1, 0, 0, 0) + b"\x11seed.smibcoin.com\x00" + struct.pack(">HH", 1, 1)
+    check(parse_reply(r.answer(dotted))["rcode"] == S.RC_FORMERR, "a label containing a dot: FORMERR")
+    longname = struct.pack(">HHHHHH", 1, 0x100, 1, 0, 0, 0) + (b"\x3f" + b"a" * 63) * 5 + b"\x00" + struct.pack(">HH", 1, 1)
+    check(parse_reply(r.answer(longname))["rcode"] == S.RC_FORMERR, "a name over 255 bytes: FORMERR")
+    same16 = S.Peers(keep=3600, static=[])
+    for i in range(10):
+        same16.seen[ipaddress.ip_address(f"8.9.{i}.1")] = time.time()
+    check(len(same16.pick(4, 10)) == 2, "at most 2 addresses from one /16 per answer")
+    same16.seen = {ip: time.time() - 7200 for ip in same16.seen}
+    same16.keep = 3600
+    check(same16.pick(4, 10) == [], "stale addresses expire even when the node can't be reached")
+    rl = S.RateLimit(rate=10, burst=20)
+    allowed = sum(rl.allow("203.0.113.5") for _ in range(100))
+    check(allowed == 20, f"100 instant queries from one source: {allowed} answered (burst 20)")
+    check(rl.allow("203.0.113.77") is False, "same /24: shares the limit")
+    check(rl.allow("198.51.100.1") is True, "another network: not affected")
 
 
 def live_test(src):
@@ -137,7 +171,8 @@ def live_test(src):
         seeder = subprocess.Popen([sys.executable, os.path.join(HERE, "seeder.py"), "--zone", "seed.test", "--ns", "ns.test",
                                    "--network", "regtest", "--datadir", os.path.join(db, "regtest"),
                                    "--rpc-url", "http://127.0.0.1:18633", "--port", str(port), "--listen", "127.0.0.1",
-                                   "--allow-private", "--interval", "2"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+                                   "--allow-private", "--interval", "2", "--min-conn-age", "0"],
+                                  stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
         answer = ""
         for _ in range(20):
             time.sleep(1)

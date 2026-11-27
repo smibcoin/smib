@@ -15,8 +15,12 @@ netsh interface portproxy delete v4tov4 listenaddress=0.0.0.0 listenport=$Port 2
 netsh interface portproxy add v4tov4 listenaddress=0.0.0.0 listenport=$Port connectaddress=$ip connectport=$Port | Out-Null
 
 $rule = "SMIB stratum bridge $Port"
-if (-not (Get-NetFirewallRule -DisplayName $rule -ErrorAction SilentlyContinue)) {
+# Private networks only (home): on "Public" networks (hotel/cafe Wi-Fi) LocalSubnet means strangers on that Wi-Fi.
+$existing = Get-NetFirewallRule -DisplayName $rule -ErrorAction SilentlyContinue
+if (-not $existing) {
     New-NetFirewallRule -DisplayName $rule -Direction Inbound -Protocol TCP -LocalPort $Port `
-        -RemoteAddress LocalSubnet -Action Allow | Out-Null
+        -RemoteAddress LocalSubnet -Profile Private -Action Allow | Out-Null
+} elseif ($existing.Profile -ne 'Private') {
+    Set-NetFirewallRule -DisplayName $rule -Profile Private   # older installs allowed every network type
 }
-Write-Host "Port $Port -> $ip`:$Port (firewall rule '$rule', LAN only)"
+Write-Host "Port $Port -> $ip`:$Port (firewall rule '$rule': LAN only, Private networks only)"

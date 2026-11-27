@@ -81,37 +81,77 @@ def usable(ip, allow_private):
     return ip.is_global
 
 
+MIN_PROTOCOL = 80000  # peers must have completed the version handshake with at least this protocol version
+NODE_NETWORK = 1      # service bit: serves the full chain
+PER_GROUP = 2         # at most this many served addresses per /16 (IPv4) or /32 (IPv6), so one operator can't
+                      # fill the answers with many addresses from one range
+
+
+def addr_group(ip):
+    return ip.packed[:2] if ip.version == 4 else ip.packed[:4]
+
+
 class Peers:
     """Thread-safe set of good node addresses with last-seen times."""
 
-    def __init__(self, keep, static=()):
+    def __init__(self, keep, static=(), min_conn_age=300, max_behind=10):
         self.keep = keep
         self.static = [ipaddress.ip_address(s) for s in static]
+        self.min_conn_age, self.max_behind = min_conn_age, max_behind
         self.seen = {}
         self.lock = threading.Lock()
 
+    def good(self, p, tip, now):
+        """A peer is served only if it is a real, working SMIB node: handshake done (protocol version), full
+        node (NODE_NETWORK), connected for a while (not a short feeler/probe), and nearly in sync."""
+        try:
+            if int(p.get("version", 0)) < MIN_PROTOCOL:
+                return False
+            if not int(str(p.get("services", "0")), 16) & NODE_NETWORK:
+                return False
+            if now - int(p.get("conntime", now)) < self.min_conn_age:
+                return False
+            synced = int(p.get("synced_blocks", -1))
+            return synced >= tip - self.max_behind
+        except (TypeError, ValueError):
+            return False
+
     def update_from_node(self, node, p2p_port, allow_private):
         now = time.time()
+        tip = int(node.call("getblockcount"))
         added = 0
         for p in node.call("getpeerinfo"):
             if p.get("inbound", True):
                 continue  # only peers we connected to (they proved they accept connections)
             hp = split_host_port(p.get("addr", ""))
-            if not hp or hp[1] != p2p_port or not usable(hp[0], allow_private):
+            if not hp or hp[1] != p2p_port or not usable(hp[0], allow_private) or not self.good(p, tip, now):
                 continue
             with self.lock:
                 added += hp[0] not in self.seen
                 self.seen[hp[0]] = now
-        with self.lock:
-            for ip in [ip for ip, t in self.seen.items() if now - t > self.keep]:
-                del self.seen[ip]
         return added
 
+    def expire(self):
+        cutoff = time.time() - self.keep
+        with self.lock:
+            for ip in [ip for ip, t in self.seen.items() if t < cutoff]:
+                del self.seen[ip]
+
     def pick(self, version, n):
+        self.expire()  # here too, so a node outage can't keep stale addresses served forever
         with self.lock:
             pool = [ip for ip in set(self.static) | set(self.seen) if ip.version == version]
         random.shuffle(pool)
-        return pool[:n]
+        out, per = [], {}
+        for ip in pool:
+            g = addr_group(ip)
+            if per.get(g, 0) >= PER_GROUP and ip not in self.static:
+                continue
+            per[g] = per.get(g, 0) + 1
+            out.append(ip)
+            if len(out) >= n:
+                break
+        return out
 
     def count(self):
         with self.lock:
@@ -119,9 +159,12 @@ class Peers:
 
 
 # ------------------------------------------------------------------------------------------ dns
-def parse_name(msg, off):
+def parse_name(msg, off, allow_pointers=True):
+    """(lower-case dotted name, offset after it). Questions are parsed with allow_pointers=False: real
+    resolvers never compress the question, and echoing a compressed question would make a broken reply."""
     labels, jumps = [], 0
     end = None
+    length = 0
     while True:
         if off >= len(msg):
             raise ValueError("name past end")
@@ -129,7 +172,9 @@ def parse_name(msg, off):
         if n == 0:
             off += 1
             break
-        if n & 0xC0 == 0xC0:  # compression pointer (unusual in questions, but legal)
+        if n & 0xC0 == 0xC0:  # compression pointer
+            if not allow_pointers:
+                raise ValueError("compressed name in question")
             if off + 1 >= len(msg) or jumps > 10:
                 raise ValueError("bad pointer")
             if end is None:
@@ -139,7 +184,13 @@ def parse_name(msg, off):
             continue
         if n > 63 or off + 1 + n > len(msg):
             raise ValueError("bad label")
-        labels.append(msg[off + 1:off + 1 + n].decode("ascii", "replace").lower())
+        label = msg[off + 1:off + 1 + n]
+        if b"." in label:  # a literal dot inside one label must not be mistaken for a label boundary
+            raise ValueError("dot inside a label")
+        length += n + 1
+        if length > 255:
+            raise ValueError("name too long")
+        labels.append(label.decode("ascii", "replace").lower())
         off += 1 + n
     return ".".join(labels), (end if end is not None else off)
 
@@ -156,8 +207,34 @@ def rr(name_ptr, rtype, ttl, rdata):
     return name_ptr + struct.pack(">HHIH", rtype, 1, ttl, len(rdata)) + rdata
 
 
+class RateLimit:
+    """Per-source token bucket (by /24 for IPv4, /56 for IPv6): answers to one source are limited, so the
+    seeder is useless as a reflector for spoofed queries. Over-limit queries are dropped silently."""
+
+    def __init__(self, rate=10.0, burst=20, max_sources=100000):
+        self.rate, self.burst, self.max_sources = rate, burst, max_sources
+        self.buckets = {}
+
+    def allow(self, ip_text):
+        try:
+            ip = ipaddress.ip_address(ip_text.split("%")[0])
+        except ValueError:
+            return False
+        key = ip.packed[:3] if ip.version == 4 else ip.packed[:7]
+        now = time.monotonic()
+        if len(self.buckets) > self.max_sources:  # forget everything rather than grow without bound
+            self.buckets.clear()
+        tokens, last = self.buckets.get(key, (float(self.burst), now))
+        tokens = min(float(self.burst), tokens + (now - last) * self.rate)
+        if tokens < 1:
+            self.buckets[key] = (tokens, now)
+            return False
+        self.buckets[key] = (tokens - 1, now)
+        return True
+
+
 class Responder:
-    def __init__(self, zone, ns, mbox, peers, max_answers=16, ttl=60):
+    def __init__(self, zone, ns, mbox, peers, max_answers=8, ttl=60):
         self.zone, self.ns, self.mbox = zone.lower().strip("."), ns.lower().strip("."), mbox.lower().strip(".")
         self.peers, self.max_answers, self.ttl = peers, max_answers, ttl
         self.serial = int(time.time())
@@ -178,7 +255,7 @@ class Responder:
         if opcode != 0 or qd != 1:
             return struct.pack(">HHHHHH", qid, base_flags | (RC_NOTIMP if opcode else RC_FORMERR), 0, 0, 0, 0)
         try:
-            qname, off = parse_name(msg, 12)
+            qname, off = parse_name(msg, 12, allow_pointers=False)
             qtype, qclass = struct.unpack(">HH", msg[off:off + 4])
         except (ValueError, struct.error):
             return struct.pack(">HHHHHH", qid, base_flags | RC_FORMERR, 0, 0, 0, 0)
@@ -193,13 +270,18 @@ class Responder:
         if sub and not (sub.startswith("x") and all(c in "0123456789abcdef" for c in sub[1:]) and len(sub) > 1):
             return reply(RC_NXDOMAIN, auth=[rr(encode_name(self.zone), T_SOA, self.ttl, self.soa_rdata())])
         ans = []
-        if qtype in (T_A, T_ANY):
+        if qtype == T_ANY:  # RFC 8482: a minimal answer to ANY (one record), so ANY can't be used to amplify
+            one = self.peers.pick(4, 1)
+            ans = [rr(ptr, T_A, self.ttl, one[0].packed)] if one else []
+            if not ans and not sub:
+                ans.append(rr(ptr, T_SOA, 3600, self.soa_rdata()))
+        if qtype == T_A:
             ans += [rr(ptr, T_A, self.ttl, ip.packed) for ip in self.peers.pick(4, self.max_answers)]
-        if qtype in (T_AAAA, T_ANY):
+        if qtype == T_AAAA:
             ans += [rr(ptr, T_AAAA, self.ttl, ip.packed) for ip in self.peers.pick(6, max(1, self.max_answers // 2))]
-        if not sub and qtype in (T_NS, T_ANY):
+        if not sub and qtype == T_NS:
             ans.append(rr(ptr, T_NS, 3600, encode_name(self.ns)))
-        if not sub and qtype in (T_SOA, T_ANY):
+        if not sub and qtype == T_SOA:
             ans.append(rr(ptr, T_SOA, 3600, self.soa_rdata()))
         if not ans:  # name exists, no records of this type
             return reply(RC_OK, auth=[rr(encode_name(self.zone), T_SOA, self.ttl, self.soa_rdata())])
@@ -210,12 +292,16 @@ class Responder:
         return out
 
 
-def serve(sock, responder):
+def serve(sock, responder, limiter=None):
     while True:
         try:
             msg, addr = sock.recvfrom(1500)
-        except OSError:
-            return
+        except OSError as e:  # e.g. an ICMP error for an earlier reply: keep serving
+            log.debug("recvfrom: %s", e)
+            time.sleep(0.01)
+            continue
+        if limiter is not None and not limiter.allow(addr[0]):
+            continue
         try:
             out = responder.answer(msg)
         except Exception:
@@ -251,7 +337,11 @@ def main():
     p.add_argument("--static", action="append", default=[], help="always serve this IP (repeatable)")
     p.add_argument("--listen", default="0.0.0.0")
     p.add_argument("--port", type=int, default=5353, help="UDP port (53 needs privileges; see README)")
-    p.add_argument("--max-answers", type=int, default=16)
+    p.add_argument("--max-answers", type=int, default=8)
+    p.add_argument("--min-conn-age", type=int, default=300,
+                   help="serve a peer only after the node has been connected to it this many seconds")
+    p.add_argument("--rate", type=float, default=10, help="answers per second per source network (/24, /56)")
+    p.add_argument("--burst", type=int, default=20, help="burst of answers per source network")
     p.add_argument("--ttl", type=int, default=60)
     p.add_argument("--keep", type=int, default=6 * 3600, help="serve an address this long after it was last connected")
     p.add_argument("--interval", type=int, default=60, help="seconds between reads of the node's peers")
@@ -261,13 +351,13 @@ def main():
     rpc_port, p2p_port, datadir = NETWORKS[a.network]
     datadir = os.path.expanduser(a.datadir or datadir)
     node = Node(a.rpc_url or f"http://127.0.0.1:{rpc_port}", os.path.join(datadir, ".cookie"), a.rpc_user, a.rpc_password)
-    peers = Peers(a.keep, a.static)
+    peers = Peers(a.keep, a.static, min_conn_age=a.min_conn_age)
     responder = Responder(a.zone, a.ns, a.mbox or f"hostmaster.{a.zone}", peers, a.max_answers, a.ttl)
     threading.Thread(target=crawl_forever, args=(peers, node, p2p_port, a.allow_private, a.interval), daemon=True).start()
     sock = socket.socket(socket.AF_INET6 if ":" in a.listen else socket.AF_INET, socket.SOCK_DGRAM)
     sock.bind((a.listen, a.port))
     log.info("SMIB seeder for %s on udp %s:%d (%s, p2p port %d)", a.zone, a.listen, a.port, a.network, p2p_port)
-    serve(sock, responder)
+    serve(sock, responder, RateLimit(a.rate, a.burst))
 
 
 if __name__ == "__main__":

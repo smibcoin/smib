@@ -30,9 +30,11 @@ Python 3.9+ standard library only.
 import argparse
 import asyncio
 import base64
+import concurrent.futures
 import json
 import logging
 import os
+import re
 import sys
 import time
 import urllib.request
@@ -48,6 +50,16 @@ log = logging.getLogger("pool")
 # a forgotten candidate is refused ("id not found (stale candidate)").
 JOBS_PER_TIP = 8
 VARDIFF_MIN_SHARES = 8  # shares needed before vardiff judges a miner's rate (unless 4 retarget periods pass)
+
+# Untrusted-input rules (security review 2026-11-27).
+WORKER_RE = re.compile(r"[A-Za-z0-9:._-]{1,128}")  # "<address>.<rig>"; shown on the stats page and in logs
+NONCE_RE = re.compile(r"[0-9a-f]{32}")  # 16-byte nonce; bytes.fromhex() would skip whitespace, so match strictly
+JOB_ID_RE = re.compile(r"[0-9a-f]{1,16}")
+
+
+def safe(text, limit=80):
+    """Untrusted text for log lines: repr() escapes newlines/control characters; cut to a sane length."""
+    return repr(str(text)[:limit])
 
 
 def bits_to_difficulty(bits):
@@ -98,7 +110,7 @@ class Job:
         self.block_target = nexapow.bits_to_target(self.nbits)
         self.height = height  # height of the block this job would create
         self.tip = tip
-        self.nonces = set()  # for duplicate detection
+        self.nonces = set()  # decoded 16-byte nonces already credited, for duplicate detection
         # Miners hash the commitment hex byte-for-byte as sent, so send the internal byte order.
         # "clean" must be a JSON boolean: IniMiner firmware ignores jobs with the string "true".
         self.notify = [job_id, self.commitment.hex(), cand["nBits"], f"{int(time.time()):016x}", True]
@@ -123,6 +135,11 @@ class Pool:
         self.chain_info = None  # latest getblockchaininfo, for the stats page
         self.args_spacing = 120  # SMIB block time target, seconds
         self.share_log = open(os.path.expanduser(args.share_log), "a", buffering=1)
+        # Share checks (pure-Python NexaPow, ~2 ms each) get their own threads, so a flood of shares can't
+        # delay node RPC calls (new work, block submission), which use asyncio's default thread pool.
+        self.pow_pool = concurrent.futures.ThreadPoolExecutor(max_workers=2, thread_name_prefix="pow")
+        self.conns_by_ip = {}  # ip -> open connections (for --max-conns-per-ip)
+        self.refused_logged = 0.0  # last time a refused connection was logged (rate limit)
 
     # ---------- node side ----------
     async def rpc(self, method, params=None):
@@ -189,29 +206,33 @@ class Pool:
                 force = False
             self.refresh_event.clear()
 
-    async def submit(self, client, job_id, nonce_hex):
-        """Returns the stratum error for this share, or None if accepted."""
+    async def submit(self, client, job_id, nonce):
+        """nonce: the validated 16-byte nonce. Returns the stratum error for this share, or None if accepted."""
         self.stats["shares"] += 1
+        nonce_hex = nonce.hex()
         job = self.jobs.get(job_id)
         if job is None:
             self.stats["stale"] += 1
             client.rejected += 1
             self.stats_page.on_reject(client.worker)
-            log.info("stale share from %s (job %s no longer current)", client.worker, job_id)
+            log.debug("stale share from %s (job %s no longer current)", client.worker, safe(job_id))
             return [21, "Job not found (stale)", None]
-        if nonce_hex in job.nonces:
+        if nonce in job.nonces:
             self.stats["dup"] += 1
             client.rejected += 1
             self.stats_page.on_reject(client.worker)
             log.info("duplicate share from %s (job %s)", client.worker, job_id)
             return [22, "Duplicate share", None]
-        job.nonces.add(nonce_hex)
 
-        try:
-            nonce = bytes.fromhex(nonce_hex)
-        except ValueError:
-            return [20, "Malformed nonce", None]
-        powv = await asyncio.to_thread(nexapow.pow_value, job.commitment, nonce)
+        powv = await asyncio.get_running_loop().run_in_executor(self.pow_pool, nexapow.pow_value, job.commitment, nonce)
+        if job_id not in self.jobs:  # the tip changed while the PoW was being checked
+            self.stats["stale"] += 1
+            client.rejected += 1
+            return [21, "Job not found (stale)", None]
+        if nonce in job.nonces:  # the same nonce was submitted twice at once (checked in parallel)
+            self.stats["dup"] += 1
+            client.rejected += 1
+            return [22, "Duplicate share", None]
 
         # Accept against the easier of the miner's current and previous share difficulty, since a
         # difficulty change and a share for the old difficulty can cross on the wire.
@@ -222,9 +243,10 @@ class Pool:
             client.rejected += 1
             self.stats_page.on_reject(client.worker)
             achieved = nexapow.difficulty_of(powv) if powv else 0.0
-            log.info("low-difficulty share from %s: %.4g < %.4g", client.worker, achieved, share_diff)
+            log.debug("low-difficulty share from %s: %.4g < %.4g", client.worker, achieved, share_diff)
             return [23, "Low difficulty share", None]
 
+        job.nonces.add(nonce)  # only valid shares are remembered (16 bytes each), so junk can't fill memory
         achieved = nexapow.difficulty_of(powv)
         is_block = powv <= job.block_target
         client.accepted += 1
@@ -244,6 +266,9 @@ class Pool:
             self.jobs.pop(job_id, None)
             self.refresh_event.set()
             if res is None or (isinstance(res, dict) and not res.get("result")):
+                # The tip moves on: every other job for this height is stale now. Clearing them stops a second
+                # "block" share at the same height from reaching the node or the share log.
+                self.jobs.clear()
                 self.stats["blocks"] += 1
                 self.stats_page.blocks.append({"height": job.height, "worker": client.worker, "t": time.time(),
                                                "achieved": achieved})
@@ -297,7 +322,13 @@ class Client:
         self.window_start = time.time()
         self.window_shares = 0
         self.subscribed = False
+        self.authorized = False
         self.accepted = self.rejected = 0
+        self.reject_streak = 0  # rejects in a row; too many -> disconnect
+        self.ip = peer[0] if peer else "?"
+        self.tokens = float(pool.args.submit_burst)  # submit rate limit (token bucket)
+        self.tokens_t = time.time()
+        self.close_reason = None
 
     def send(self, obj):
         obj = dict(obj, jsonrpc="2.0")  # nexapool.io includes this; harmless for other miners
@@ -345,39 +376,92 @@ class Client:
                     self.send({"id": None, "method": "mining.notify", "params": self.pool.current.notify})
         self.window_start, self.window_shares = time.time(), 0
 
+    def take_token(self):
+        """Submit rate limit: --submit-rate per second, bursts up to --submit-burst."""
+        now = time.time()
+        a = self.pool.args
+        self.tokens = min(float(a.submit_burst), self.tokens + (now - self.tokens_t) * a.submit_rate)
+        self.tokens_t = now
+        if self.tokens < 1:
+            return False
+        self.tokens -= 1
+        return True
+
+    def parse_nonce(self, params):
+        """The submitted 16-byte nonce, or an error string. Accepts the Echelon layout (worker, job, 32-hex nonce,
+        ...) and the classic one (worker, job, extranonce2, ntime, nonce). The nonce must be exactly 32 hex
+        digits and contain this connection's own extranonce at the start or the end (IniMiner puts it last;
+        the classic layout puts it first), so a miner can only submit work from its own nonce space."""
+        p2 = params[2] if len(params) > 2 else None
+        if isinstance(p2, str) and len(p2) == 32:
+            text = p2.lower()
+        elif len(params) >= 5 and isinstance(p2, str) and isinstance(params[4], str):
+            text = (self.extranonce + p2 + params[4]).lower()
+        else:
+            return "Malformed submit"
+        if not NONCE_RE.fullmatch(text):
+            return "Malformed nonce"
+        if not (text.startswith(self.extranonce) or text.endswith(self.extranonce)):
+            return "Nonce is not in this connection's extranonce space"
+        return bytes.fromhex(text)
+
     async def handle(self, msg):
-        mid, method, params = msg.get("id"), msg.get("method"), msg.get("params") or []
+        if not isinstance(msg, dict):
+            raise ValueError("message is not a JSON object")
+        mid, method, params = msg.get("id"), msg.get("method"), msg.get("params")
+        if params is None:
+            params = []
+        if not isinstance(params, list):
+            raise ValueError("params is not a list")
         if method == "mining.subscribe":
             self.subscribed = True
-            log.info("%s subscribed (agent %s), extranonce %s", self.name, params[0] if params else "?", self.extranonce)
+            log.info("%s subscribed (agent %s), extranonce %s", self.name, safe(params[0] if params else "?", 60),
+                     self.extranonce)
             self.send({"id": mid, "result": [[["mining.set_difficulty", self.difficulty], ["mining.notify", self.extranonce]],
                                              self.extranonce, 8], "error": None})
             self.push_diff()
             if self.pool.current:
                 self.notify_job(self.pool.current)
         elif method == "mining.authorize":
-            self.worker = str(params[0]) if params else self.name
-            log.info("%s authorized as %s", self.name, self.worker)
-            self.send({"id": mid, "result": True, "error": None})
+            name = params[0] if params else None
+            if not isinstance(name, str) or not WORKER_RE.fullmatch(name):
+                log.info("%s: refused worker name %s", self.name, safe(name))
+                self.send({"id": mid, "result": False,
+                           "error": [24, "Worker name must be <address>.<rig>: letters, digits, : . _ - (max 128)", None]})
+            elif self.authorized and name != self.worker:
+                self.send({"id": mid, "result": False, "error": [24, "Already authorized as another worker", None]})
+            else:
+                self.worker, self.authorized = name, True
+                log.info("%s authorized as %s", self.name, self.worker)
+                self.send({"id": mid, "result": True, "error": None})
         elif method in ("mining.extranonce.subscribe", "mining.configure", "mining.suggest_difficulty"):
             self.send({"id": mid, "result": True, "error": None})
         elif method == "mining.submit":
-            log.debug("submit from %s: %s", self.worker, params)
-            if len(params) >= 3 and len(str(params[2])) == 32:
-                nonce = str(params[2]).lower()
-            elif len(params) >= 5:  # classic stratum layout: extranonce2, ntime, nonce
-                nonce = (self.extranonce + str(params[2]) + str(params[4])).lower()
+            log.debug("submit from %s: %s", self.worker, safe(params, 200))
+            job_id = params[1] if len(params) > 1 else None
+            nonce = self.parse_nonce(params)
+            if not (self.subscribed and self.authorized):
+                err = [24, "Subscribe and authorize first", None]
+            elif not self.take_token():
+                err = [20, "Too many submits", None]
+            elif not isinstance(job_id, str) or not JOB_ID_RE.fullmatch(job_id):
+                err = [20, "Malformed job id", None]
+            elif isinstance(nonce, str):
+                err = [20, nonce, None]
             else:
-                self.send({"id": mid, "result": None, "error": [20, "Malformed submit", None]})
-                return
-            self.window_shares += 1
-            err = await self.pool.submit(self, str(params[1]), nonce)
+                self.window_shares += 1
+                err = await self.pool.submit(self, job_id, nonce)
+            if err is not None and err[0] in (20, 24):
+                self.rejected += 1
             self.send({"id": mid, "result": err is None, "error": err})
+            self.reject_streak = self.reject_streak + 1 if err else 0
+            if self.reject_streak >= self.pool.args.max_reject_streak:
+                self.close_reason = f"{self.reject_streak} rejected submits in a row"
             self.vardiff()
         else:
-            log.info("%s sent unhandled method %s %s", self.name, method, params)
+            log.info("%s sent unhandled method %s", self.name, safe(method, 40))
             if mid is not None:
-                self.send({"id": mid, "result": None, "error": [20, f"Unsupported method {method}", None]})
+                self.send({"id": mid, "result": None, "error": [20, "Unsupported method", None]})
 
     async def vardiff_timer(self):
         """Run vardiff even when the miner sends nothing (share difficulty set too high)."""
@@ -390,29 +474,57 @@ class Client:
                 return
 
     async def run(self):
+        pool, a = self.pool, self.pool.args
+        if len(pool.clients) >= a.max_conns or pool.conns_by_ip.get(self.ip, 0) >= a.max_conns_per_ip:
+            if time.time() - pool.refused_logged > 60:  # don't let a connection flood fill the log
+                pool.refused_logged = time.time()
+                log.warning("refusing connections (limit reached: %d total, %d from %s)", len(pool.clients),
+                            pool.conns_by_ip.get(self.ip, 0), self.ip)
+            self.writer.close()
+            return
         log.info("miner connected: %s", self.name)
-        self.pool.clients.add(self)
+        pool.clients.add(self)
+        pool.conns_by_ip[self.ip] = pool.conns_by_ip.get(self.ip, 0) + 1
         timer = asyncio.create_task(self.vardiff_timer())
+        bad = 0
         try:
-            while True:
-                line = await self.reader.readline()
+            while self.close_reason is None:
+                timeout = a.idle_timeout if self.subscribed else a.first_msg_timeout
+                try:
+                    line = await asyncio.wait_for(self.reader.readline(), timeout=timeout)
+                except asyncio.TimeoutError:
+                    self.close_reason = f"silent for {timeout:.0f} s"
+                    break
+                except ValueError:  # line longer than the stream limit (64 KiB)
+                    self.close_reason = "line too long"
+                    break
                 if not line:
                     break
-                log.debug("<- %s %s", self.name, line.decode(errors="replace").strip())
+                log.debug("<- %s %s", self.name, line.decode(errors="replace").strip()[:500])
+                msg = None
                 try:
                     msg = json.loads(line)
-                except json.JSONDecodeError:
-                    log.info("%s sent non-JSON: %r", self.name, line[:200])
-                    continue
-                await self.handle(msg)
+                    await self.handle(msg)
+                except Exception as ex:  # malformed message: answer if possible, never drop the whole pool
+                    bad += 1
+                    log.info("%s sent a bad message (%s): %s", self.name, type(ex).__name__, safe(line, 120))
+                    if isinstance(msg, dict) and msg.get("id") is not None:
+                        self.send({"id": msg.get("id"), "result": None, "error": [20, "Malformed request", None]})
+                    if bad >= 20:
+                        self.close_reason = "too many malformed messages"
                 await self.writer.drain()
         except (ConnectionResetError, BrokenPipeError):
             pass
         finally:
             timer.cancel()
-            self.pool.clients.discard(self)
-            log.info("miner disconnected: %s (%s): %d accepted, %d rejected",
-                     self.name, self.worker, self.accepted, self.rejected)
+            pool.clients.discard(self)
+            n = pool.conns_by_ip.get(self.ip, 1) - 1
+            if n > 0:
+                pool.conns_by_ip[self.ip] = n
+            else:
+                pool.conns_by_ip.pop(self.ip, None)
+            log.info("miner disconnected: %s (%s): %d accepted, %d rejected%s", self.name, self.worker,
+                     self.accepted, self.rejected, f" [{self.close_reason}]" if self.close_reason else "")
             self.writer.close()
 
 
@@ -441,6 +553,14 @@ async def main():
     p.add_argument("--payout-db", default="~/smib-pool.db", help="payouts.py database, read-only, for balances")
     p.add_argument("--fee-percent", type=float, default=2.0, help="pool fee shown on the stats page (default 2)")
     p.add_argument("--min-payout", type=float, default=1000, help="minimum payout shown on the stats page (SMIB)")
+    # Limits for untrusted connections (security review 2026-11-27)
+    p.add_argument("--max-conns", type=int, default=1000, help="most open stratum connections in total")
+    p.add_argument("--max-conns-per-ip", type=int, default=32, help="most open connections from one IP address")
+    p.add_argument("--first-msg-timeout", type=float, default=30, help="close if no subscribe within this many s")
+    p.add_argument("--idle-timeout", type=float, default=900, help="close a subscribed miner silent this many s")
+    p.add_argument("--submit-rate", type=float, default=20, help="submits per second allowed per connection")
+    p.add_argument("--submit-burst", type=int, default=100, help="burst of submits allowed per connection")
+    p.add_argument("--max-reject-streak", type=int, default=50, help="disconnect after this many rejects in a row")
     p.add_argument("--debug", action="store_true", help="log every stratum message")
     args = p.parse_args()
 

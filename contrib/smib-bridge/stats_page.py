@@ -16,6 +16,11 @@ import time
 
 HASHRATE_WINDOW = 600  # seconds of shares used for hashrate estimates
 MAX_BLOCKS_SHOWN = 50
+WORKER_KEEP = 24 * 3600  # forget workers with no accepted share for this long
+MAX_WORKERS_SHOWN = 500
+SNAPSHOT_CACHE = 5.0  # seconds a built page/API answer is reused (page views can't load the pool)
+REQUEST_DEADLINE = 10.0  # seconds a client gets to send its whole request
+MAX_HEADER_LINES = 64
 
 
 class Stats:
@@ -34,19 +39,20 @@ class Stats:
         cutoff = time.time() - HASHRATE_WINDOW
         with open(path) as f:
             for line in f:
-                try:
+                try:  # skip damaged lines (e.g. a partial last line after a crash) instead of failing to start
                     s = json.loads(line)
-                except ValueError:
+                    t, worker, diff = float(s["t"]), str(s["worker"]), float(s["diff"])
+                except (ValueError, KeyError, TypeError):
                     continue
                 if s.get("block"):
-                    self.blocks.append({"height": s["height"], "worker": s["worker"], "t": s["t"],
+                    self.blocks.append({"height": s.get("height"), "worker": worker, "t": t,
                                         "achieved": s.get("achieved")})
-                if s["t"] >= cutoff:
-                    self.recent.append((s["t"], s["worker"], s["diff"]))
-                    w = self.workers.setdefault(s["worker"], {"accepted": 0, "rejected": 0, "last_share": 0, "diff": 0})
+                if t >= cutoff:
+                    self.recent.append((t, worker, diff))
+                    w = self.workers.setdefault(worker, {"accepted": 0, "rejected": 0, "last_share": 0, "diff": 0})
                     w["accepted"] += 1
-                    w["last_share"] = max(w["last_share"], s["t"])
-                    w["diff"] = s["diff"]
+                    w["last_share"] = max(w["last_share"], t)
+                    w["diff"] = diff
 
     def on_share(self, worker, diff, height, is_block, achieved):
         now = time.time()
@@ -59,8 +65,17 @@ class Stats:
             self.blocks.append({"height": height, "worker": worker, "t": now, "achieved": achieved})
 
     def on_reject(self, worker):
-        w = self.workers.setdefault(worker, {"accepted": 0, "rejected": 0, "last_share": 0, "diff": 0})
-        w["rejected"] += 1
+        # Only count rejects for workers that already have an accepted share: rejected shares cost an attacker
+        # nothing, so they must not create table entries (memory, page size).
+        w = self.workers.get(worker)
+        if w is not None:
+            w["rejected"] += 1
+
+    def prune(self, keep=WORKER_KEEP):
+        """Forget workers whose last accepted share is older than `keep` seconds."""
+        cutoff = time.time() - keep
+        for name in [n for n, w in self.workers.items() if w["last_share"] < cutoff]:
+            del self.workers[name]
 
     def hashrates(self):
         """(pool hashrate, {worker: hashrate}) in hashes/s over the last HASHRATE_WINDOW seconds."""
@@ -95,12 +110,18 @@ def fmt_ago(t):
 def build_snapshot(pool):
     """Everything the page shows, as plain JSON-able data."""
     st = pool.stats_page
+    st.prune()
     pool_rate, rates = st.hashrates()
     connected = {}
     for c in list(pool.clients):
-        connected[c.worker] = connected.get(c.worker, 0) + 1
+        if getattr(c, "authorized", True):  # unauthorized connections have no worker name yet
+            connected[c.worker] = connected.get(c.worker, 0) + 1
     workers = []
-    for name in sorted(set(st.workers) | set(connected)):
+    names = set(st.workers) | set(connected)
+    if len(names) > MAX_WORKERS_SHOWN:  # keep the busiest/most recent
+        names = set(sorted(names, key=lambda n: (rates.get(n, 0.0), st.workers.get(n, {}).get("last_share", 0)),
+                           reverse=True)[:MAX_WORKERS_SHOWN])
+    for name in sorted(names):
         w = st.workers.get(name, {"accepted": 0, "rejected": 0, "last_share": 0, "diff": 0})
         workers.append({"worker": name, "connections": connected.get(name, 0), "hashrate": rates.get(name, 0.0),
                         "accepted": w["accepted"], "rejected": w["rejected"], "share_difficulty": w["diff"],
@@ -199,24 +220,38 @@ def render_html(s):
 
 
 async def serve(pool, host, port, log):
+    cache = {}  # kind -> (time built, body)
+
+    def cached(kind):
+        hit = cache.get(kind)
+        if hit and time.time() - hit[0] < SNAPSHOT_CACHE:
+            return hit[1]
+        snap = build_snapshot(pool)
+        body = json.dumps(snap).encode() if kind == "json" else render_html(snap).encode()
+        cache[kind] = (time.time(), body)
+        return body
+
+    async def read_request(reader):
+        request = await reader.readline()
+        for _ in range(MAX_HEADER_LINES):  # drain headers (bounded)
+            line = await reader.readline()
+            if line in (b"\r\n", b"\n", b""):
+                return request
+        raise ValueError("too many header lines")
+
     async def handle(reader, writer):
         try:
-            request = await asyncio.wait_for(reader.readline(), timeout=5)
-            # drain headers
-            while True:
-                line = await asyncio.wait_for(reader.readline(), timeout=5)
-                if line in (b"\r\n", b"\n", b""):
-                    break
+            request = await asyncio.wait_for(read_request(reader), timeout=REQUEST_DEADLINE)
             parts = request.decode(errors="replace").split()
             path = parts[1] if len(parts) >= 2 else "/"
             if parts and parts[0] != "GET":
                 status, ctype, body = "405 Method Not Allowed", "text/plain", b"GET only\n"
             elif path.split("?")[0] == "/api/stats":
                 status, ctype = "200 OK", "application/json"
-                body = json.dumps(build_snapshot(pool)).encode()
+                body = cached("json")
             elif path.split("?")[0] == "/":
                 status, ctype = "200 OK", "text/html; charset=utf-8"
-                body = render_html(build_snapshot(pool)).encode()
+                body = cached("html")
             else:
                 status, ctype, body = "404 Not Found", "text/plain", b"not found\n"
             writer.write(f"HTTP/1.1 {status}\r\nContent-Type: {ctype}\r\nContent-Length: {len(body)}\r\n"

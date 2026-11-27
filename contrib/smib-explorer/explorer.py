@@ -38,9 +38,18 @@ NETWORKS = {  # rpc port, data dir, address prefix
     "testnet": (7329, "~/.smib/testnet", "smibtest"),
     "regtest": (18532, "~/.smib/regtest", "smibreg"),
 }
-HEX64 = re.compile(r"^[0-9a-fA-F]{64}$")
-ADDRESS = re.compile(r"^(smib|smibtest|smibreg):[02-9ac-hj-np-z]{20,200}$")
+HEX64 = re.compile(r"[0-9a-fA-F]{64}")  # always used with fullmatch (a "$" would also accept a trailing newline)
+ADDRESS = re.compile(r"(smib|smibtest|smibreg):[02-9ac-hj-np-z]{20,200}")
+HEIGHT = re.compile(r"[0-9]{1,10}")
+MAX_PAGE = 1000  # address history pages (50 transactions each)
+STATS_CACHE = 10.0  # seconds the home-page stats (3 node RPC calls) are reused
+WEB_RPC_SLOTS = 4  # web requests that may call the node at the same time
+MAX_REQUESTS = 64  # HTTP requests handled at the same time; more connections are closed
 log = logging.getLogger("explorer")
+
+
+class SyncError(Exception):
+    """The index can't be extended safely (chain changed under us, or data inconsistent): retry later."""
 
 
 # ------------------------------------------------------------------------------------------ node
@@ -159,6 +168,9 @@ class Indexer:
     def index_block(self, height):
         bhash = self.node.call("getblockhash", height)
         b = self.node.call("getblock", bhash, 2)
+        # The new block must sit on the block we stored below it; if not, the chain changed during this sync.
+        if height > 0 and b.get("previousblockhash") != self.hash_at(height - 1):
+            raise SyncError(f"block {height} does not build on the indexed block {height - 1} (reorg during sync)")
         reward = fees = 0
         with self.db:
             # Pass 1: every new output in the block. Nexa sorts a block's transactions by id, so a
@@ -176,9 +188,8 @@ class Indexer:
                 for i, inp in enumerate(vin):
                     op = inp.get("outpoint")
                     row = self.db.execute("SELECT address, value FROM outputs WHERE outpoint=?", (op,)).fetchone()
-                    if row is None:
-                        log.error("block %d tx %s spends unknown outpoint %s", height, idem, op)
-                        continue
+                    if row is None:  # can't happen on a consistent index: abort this block (rolled back)
+                        raise SyncError(f"block {height} tx {idem} spends unknown outpoint {op}")
                     self.db.execute("UPDATE outputs SET spent_by=?, spent_vin=?, spent_height=? WHERE outpoint=?",
                                     (idem, i, height, op))
                     if row["address"]:
@@ -219,7 +230,13 @@ class Indexer:
             self.rollback_from(h + 1)
         done = 0
         for height in range(h + 1, min(tip, h + max_blocks) + 1):
-            self.index_block(height)
+            try:
+                self.index_block(height)
+            except SyncError as e:
+                # Roll back the block below too: the next call's walk-back then finds the real fork point.
+                log.warning("%s: rolling back and retrying", e)
+                self.rollback_from(max(0, height - 1))
+                return done
             done += 1
         self.status["last_sync"] = time.time()
         return done
@@ -311,15 +328,43 @@ def link_addr(a):
     return f'<a class="mono" href="/address/{e(urllib.parse.quote(a, safe=":"))}">{e(a)}</a>' if a else '<span class="muted">(no address)</span>'
 
 
+class Busy(Exception):
+    """Too many web requests are waiting for the node: answer 503."""
+
+
 class Explorer:
     def __init__(self, node, db_path, indexer, network):
         self.node, self.db_path, self.indexer, self.network = node, db_path, indexer, network
+        self.rpc_slots = threading.BoundedSemaphore(WEB_RPC_SLOTS)
+        self.stats_cache = (0.0, None)
+        self.addr_cache = {}  # (address, tip hash) -> totals; cleared when it grows
+        self.cache_lock = threading.Lock()
 
     def db(self):
         return open_db(self.db_path, readonly=True)
 
+    def web_rpc(self, method, *params):
+        """Node calls made for web requests: at most WEB_RPC_SLOTS at once, so page floods can't starve the
+        node (or the indexer)."""
+        if not self.rpc_slots.acquire(timeout=5):
+            raise Busy()
+        try:
+            return self.node.call(method, *params)
+        finally:
+            self.rpc_slots.release()
+
     # ---------------------------------------------------------------- data
     def stats(self):
+        with self.cache_lock:
+            t, cached = self.stats_cache
+            if cached is not None and time.time() - t < STATS_CACHE:
+                return cached
+        s = self._stats()
+        with self.cache_lock:
+            self.stats_cache = (time.time(), s)
+        return s
+
+    def _stats(self):
         db = self.db()
         tip = db.execute("SELECT * FROM blocks ORDER BY height DESC LIMIT 1").fetchone()
         s = {"network": self.network, "indexed_height": tip["height"] if tip else None,
@@ -327,10 +372,10 @@ class Explorer:
              "tip_hash": tip["hash"] if tip else None, "tip_time": tip["time"] if tip else None,
              "difficulty": tip["difficulty"] if tip else None}
         try:
-            info = self.node.call("getblockchaininfo")
+            info = self.web_rpc("getblockchaininfo")
             s["supply_sat"] = int(info.get("coinsupply", 0))
-            s["hashrate"] = float(self.node.call("getnetworkhashps"))
-            s["txpool"] = int(self.node.call("gettxpoolinfo").get("size", 0))
+            s["hashrate"] = float(self.web_rpc("getnetworkhashps"))
+            s["txpool"] = int(self.web_rpc("gettxpoolinfo").get("size", 0))
             s["node_ok"] = True
         except Exception:
             s["node_ok"] = False
@@ -338,9 +383,9 @@ class Explorer:
 
     def block(self, key):
         db = self.db()
-        if str(key).isdigit():
+        if HEIGHT.fullmatch(str(key)):
             b = db.execute("SELECT * FROM blocks WHERE height=?", (int(key),)).fetchone()
-        elif HEX64.match(str(key)):
+        elif HEX64.fullmatch(str(key)):
             b = db.execute("SELECT * FROM blocks WHERE hash=?", (key.lower(),)).fetchone()
         else:
             return None
@@ -351,7 +396,7 @@ class Explorer:
         return {"block": dict(b), "txs": [dict(t) for t in txs], "has_next": bool(nxt)}
 
     def tx(self, key):
-        if not HEX64.match(key or ""):
+        if not HEX64.fullmatch(key or ""):
             return None
         key = key.lower()
         db = self.db()
@@ -361,12 +406,16 @@ class Explorer:
             if o:
                 t = db.execute("SELECT * FROM txs WHERE idem=?", (o["idem"],)).fetchone()
         if t is not None:
-            bhash = db.execute("SELECT hash FROM blocks WHERE height=?", (t["height"],)).fetchone()["hash"]
-            raw = self.node.call("getrawtransaction", t["idem"], True, bhash)
+            brow = db.execute("SELECT hash, time FROM blocks WHERE height=?", (t["height"],)).fetchone()
+            if brow is None:  # rolled back by the indexer between the two reads
+                return None
+            raw = self.web_rpc("getrawtransaction", t["idem"], True, brow["hash"])
             confirmed = True
         else:  # unconfirmed (txpool) transaction
             try:
-                raw = self.node.call("getrawtransaction", key, True)
+                raw = self.web_rpc("getrawtransaction", key, True)
+            except Busy:
+                raise
             except Exception:
                 return None
             confirmed = False
@@ -387,18 +436,30 @@ class Explorer:
         return {"txidem": raw.get("txidem"), "txid": raw.get("txid"), "size": raw.get("size"),
                 "fee": to_sat(raw.get("fee", 0)), "locktime": raw.get("locktime"),
                 "height": t["height"] if t else None, "confirmed": confirmed,
-                "confirmations": (tip - t["height"] + 1) if t else 0,
-                "time": db.execute("SELECT time FROM blocks WHERE height=?", (t["height"],)).fetchone()["time"] if t else None,
+                "confirmations": (tip - t["height"] + 1) if t and tip is not None else 0,
+                "time": brow["time"] if t else None,
                 "coinbase": not (raw.get("vin") or []), "inputs": inputs, "outputs": outputs}
 
     def address(self, addr, page=0, per_page=50):
-        if not ADDRESS.match(addr or ""):
+        if not ADDRESS.fullmatch(addr or ""):
             return None
+        page = min(max(0, page), MAX_PAGE)
         db = self.db()
-        bal = db.execute("SELECT COALESCE(SUM(value),0), COUNT(*) FROM outputs WHERE address=? AND spent_by IS NULL",
-                         (addr,)).fetchone()
-        rec = db.execute("SELECT COALESCE(SUM(value),0) FROM outputs WHERE address=?", (addr,)).fetchone()[0]
-        ntx = db.execute("SELECT COUNT(*) FROM addr_tx WHERE address=?", (addr,)).fetchone()[0]
+        tip = db.execute("SELECT hash FROM blocks ORDER BY height DESC LIMIT 1").fetchone()
+        key = (addr, tip[0] if tip else None)
+        with self.cache_lock:
+            totals = self.addr_cache.get(key)
+        if totals is None:  # full scans of the address's outputs: once per address per block
+            bal = db.execute("SELECT COALESCE(SUM(value),0), COUNT(*) FROM outputs WHERE address=? AND spent_by IS NULL",
+                             (addr,)).fetchone()
+            rec = db.execute("SELECT COALESCE(SUM(value),0) FROM outputs WHERE address=?", (addr,)).fetchone()[0]
+            ntx = db.execute("SELECT COUNT(*) FROM addr_tx WHERE address=?", (addr,)).fetchone()[0]
+            totals = (bal[0], bal[1], rec, ntx)
+            with self.cache_lock:
+                if len(self.addr_cache) > 10000:
+                    self.addr_cache.clear()
+                self.addr_cache[key] = totals
+        bal, rec, ntx = (totals[0], totals[1]), totals[2], totals[3]
         rows = db.execute("SELECT a.idem, a.height, a.delta, b.time FROM addr_tx a JOIN blocks b ON b.height=a.height "
                           "WHERE a.address=? ORDER BY a.height DESC, a.idem LIMIT ? OFFSET ?",
                           (addr, per_page, page * per_page)).fetchall()
@@ -407,11 +468,11 @@ class Explorer:
 
     def search(self, q):
         q = (q or "").strip()
-        if q.isdigit():
+        if HEIGHT.fullmatch(q):
             return f"/block/{int(q)}"
-        if ADDRESS.match(q):
+        if ADDRESS.fullmatch(q):
             return "/address/" + urllib.parse.quote(q, safe=":")
-        if HEX64.match(q):
+        if HEX64.fullmatch(q):
             db = self.db()
             ql = q.lower()
             if db.execute("SELECT 1 FROM blocks WHERE hash=?", (ql,)).fetchone():
@@ -547,6 +608,7 @@ def make_handler(ex):
     class Handler(BaseHTTPRequestHandler):
         server_version = "SMIBExplorer"
         sys_version = ""
+        timeout = 15  # seconds per socket operation: slow or idle clients are dropped
 
         def log_message(self, fmt, *args):
             log.debug("%s %s", self.address_string(), fmt % args)
@@ -573,11 +635,20 @@ def make_handler(ex):
             self.do_GET()
 
         def do_GET(self):
+            api = self.path.startswith("/api/")
             try:
                 self.route()
-            except Exception as err:
-                log.exception("error serving %s", self.path)
-                self.send(500, ex.page("Error", f'<h1>Something went wrong</h1><p class="note">{e(str(err)[:300])}</p>'))
+            except Busy:
+                if api:
+                    return self.send_json({"error": "busy, try again"}, 503)
+                self.send(503, ex.page("Busy", '<h1>Busy</h1><p class="note">Too many requests right now. '
+                                                'Please try again in a moment.</p>'), extra={"Retry-After": "10"})
+            except Exception:  # details go to the log only (they can contain paths and internals)
+                log.exception("error serving %s", self.path[:200])
+                if api:
+                    return self.send_json({"error": "internal error"}, 500)
+                self.send(500, ex.page("Error", '<h1>Something went wrong</h1><p class="note">'
+                                                'Please try again in a moment.</p>'))
 
         def route(self):
             u = urllib.parse.urlsplit(self.path)
@@ -606,10 +677,8 @@ def make_handler(ex):
                 if d:
                     return self.send_json(d) if api else self.send(200, ex.html_tx(d))
             elif kind == "address":
-                try:
-                    page = max(0, int(qs.get("page", ["0"])[0]))
-                except ValueError:
-                    page = 0
+                p = qs.get("page", ["0"])[0]
+                page = min(int(p), MAX_PAGE) if HEIGHT.fullmatch(p) else 0
                 d = ex.address(arg, page)
                 if d:
                     return self.send_json(d) if api else self.send(200, ex.html_address(d))
@@ -618,6 +687,32 @@ def make_handler(ex):
             return self.send(404, ex.html_not_found(arg or path))
 
     return Handler
+
+
+class Server(ThreadingHTTPServer):
+    """ThreadingHTTPServer with a cap on requests handled at once (one thread each): extra connections are
+    closed straight away instead of piling up threads."""
+    daemon_threads = True
+
+    def __init__(self, *a, **k):
+        super().__init__(*a, **k)
+        self.slots = threading.BoundedSemaphore(MAX_REQUESTS)
+
+    def process_request(self, request, client_address):
+        if not self.slots.acquire(blocking=False):
+            self.shutdown_request(request)
+            return
+        try:
+            super().process_request(request, client_address)
+        except Exception:
+            self.slots.release()
+            raise
+
+    def process_request_thread(self, request, client_address):
+        try:
+            super().process_request_thread(request, client_address)
+        finally:
+            self.slots.release()
 
 
 def main():
@@ -645,7 +740,7 @@ def main():
     indexer = Indexer(node, db_path)
     threading.Thread(target=indexer.run_forever, args=(a.poll,), daemon=True).start()
     ex = Explorer(node, db_path, indexer, a.network)
-    srv = ThreadingHTTPServer((a.listen, a.port), make_handler(ex))
+    srv = Server((a.listen, a.port), make_handler(ex))
     log.info("SMIB explorer (%s) on http://%s:%d/  index: %s", a.network, a.listen, a.port, db_path)
     srv.serve_forever()
 
