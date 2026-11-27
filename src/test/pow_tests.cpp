@@ -787,4 +787,56 @@ BOOST_AUTO_TEST_CASE(asert_fork_from_old_block_reaches_pow_limit)
     BOOST_CHECK_EQUAL(GetNextASERTWorkRequired(&blocks[1002], &blkHeaderDummy, params, &blocks[1]), powLimitBits);
 }
 
+// SMIB launch anchor: block 1 is at the launch difficulty from the launch time on, and exponentially harder
+// when timestamped earlier (2x per half-life), so the released code can't mine block 1 early.
+BOOST_AUTO_TEST_CASE(smib_block1_launch_anchor)
+{
+    SelectParams(CBaseChainParams::NEXA);
+    Consensus::Params params = Params().GetConsensus();
+    const int64_t T = 1800000000;
+    params.asertAnchorTime = T;
+    params.asertAnchorBits = 0x1c00ea8f;
+    BOOST_REQUIRE_EQUAL(params.nASERTHalfLife, 2 * 60 * 60);
+    const arith_uint256 anchor = arith_uint256().SetCompact(params.asertAnchorBits);
+
+    std::vector<CBlockIndex> blocks(3);
+    blocks[0].SetBlockHeaderHeight(0);
+    blocks[0].SetBlockHeaderTime(T - 10 * 3600); // genesis mined 10 h before the launch
+    blocks[0].SetBlockHeaderBits(UintToArith256(params.powLimit).GetCompact());
+    blocks[0].SetBlockHeaderChainWork(ArithToUint256(blocks[0].GetBlockWork()));
+
+    CBlockHeader h;
+    auto block1Bits = [&](int64_t t) {
+        h.nTime = t;
+        return GetNextASERTWorkRequired(&blocks[0], &h, params, &blocks[0]);
+    };
+    auto target = [](uint32_t bits) { return arith_uint256().SetCompact(bits); };
+
+    // At and after the launch time: exactly the launch difficulty
+    BOOST_CHECK_EQUAL(block1Bits(T), params.asertAnchorBits);
+    BOOST_CHECK_EQUAL(block1Bits(T + 1), params.asertAnchorBits);
+    BOOST_CHECK_EQUAL(block1Bits(T + 3 * 86400), params.asertAnchorBits);
+    // Without a block (e.g. a caller with no header): the launch difficulty
+    BOOST_CHECK_EQUAL(GetNextASERTWorkRequired(&blocks[0], nullptr, params, &blocks[0]), params.asertAnchorBits);
+
+    // Early: 2x harder per half-life (exact at whole half-lives; compared in compact form, as stored in blocks)
+    BOOST_CHECK_EQUAL(block1Bits(T - 2 * 3600), arith_uint256(anchor >> 1).GetCompact());
+    BOOST_CHECK_EQUAL(block1Bits(T - 4 * 3600), arith_uint256(anchor >> 2).GetCompact());
+    BOOST_CHECK_EQUAL(block1Bits(T - 24 * 3600), arith_uint256(anchor >> 12).GetCompact());
+    // 1 h early: between 1x and 2x harder (~1.41x)
+    const arith_uint256 oneHour = target(block1Bits(T - 3600));
+    BOOST_CHECK(oneHour < anchor && oneHour > (anchor >> 1));
+    // 1 s early is already (very slightly) harder
+    BOOST_CHECK(target(block1Bits(T - 1)) < anchor);
+    // Far too early (10 years): extremely hard but still a valid target, no overflow
+    const uint32_t ancient = block1Bits(T - 10LL * 365 * 86400);
+    BOOST_CHECK(target(ancient) > arith_uint256(0));
+    BOOST_CHECK(target(ancient) < (anchor >> 100));
+
+    // Block 2 after an on-time block 1 is back on schedule: the launch difficulty
+    blocks[1] = GetBlockIndex(&blocks[0], (T + params.nPowTargetSpacing) - blocks[0].GetBlockTime(), params.asertAnchorBits);
+    CBlockHeader dummy;
+    BOOST_CHECK_EQUAL(GetNextASERTWorkRequired(&blocks[1], &dummy, params, &blocks[1]), params.asertAnchorBits);
+}
+
 BOOST_AUTO_TEST_SUITE_END()

@@ -20,8 +20,8 @@
 #   2. make (so the genesis tool exists)          3. mine the genesis on all cores (mine-genesis.sh)
 #   4. edit src/chainparams.cpp (mainnet only)    5. make again
 #   6. start a throwaway node: genesis hash and time must match
-#   7. two throwaway nodes with the clock faked to just after T: block-1 work must be at
-#      exactly the anchor difficulty
+#   7. two throwaway nodes with faked clocks: block-1 work must be exactly the anchor difficulty
+#      just after T, and exactly 2x harder 2 h before T
 #   8. full unit tests with the clock faked to G + 2 days (genesis-age quirk, see CLAUDE.md)
 #   9. write doc/smib/genesis.md (the public record)   10. optional commit / tag / Windows build
 # Nothing is pushed: the script prints the push commands at the end.
@@ -195,12 +195,24 @@ b=d.get("nBits", d.get("nbits", d.get("bits")))
 print(b if isinstance(b,str) else "%08x" % b)' 2>/dev/null
 }
 if command -v faketime >/dev/null; then
-  # Block 1 always gets the anchor difficulty (whatever its time); from block 2 on, ASERT follows the
-  # launch schedule, so blocks mined early make the next ones exponentially harder.
+  # Block 1 gets the anchor difficulty from T on, and 2x harder per 2 h half-life when stamped earlier.
   AFTER=$(cand_bits $((T + 60)))
   echo "block-1 work 1 min after launch: nBits $AFTER (expected $ABITS_NOW)"
   [ -n "$AFTER" ] || die "could not get a mining candidate from the faked-clock nodes"
   [ "${AFTER,,}" = "${ABITS_NOW,,}" ] || die "launch difficulty $AFTER != anchor $ABITS_NOW"
+  # The faked clock keeps running while the nodes start, so "2 h early" is really a few seconds less:
+  # expect a little under 2x (1.95x..2x).
+  BEFORE=$(cand_bits $((T - 7200)))
+  [ -n "$BEFORE" ] || die "could not get an early mining candidate from the faked-clock nodes"
+  RATIO=$(python3 -c '
+import sys
+def target(c):
+    c = int(c, 16); e, m = c >> 24, c & 0x7fffff
+    return m << (8 * (e - 3)) if e > 3 else m >> (8 * (3 - e))
+print("%.4f" % (target(sys.argv[1]) / target(sys.argv[2])))' "$ABITS_NOW" "$BEFORE")
+  echo "block-1 work 2 h before launch:  nBits $BEFORE = ${RATIO}x harder (expected just under 2x)"
+  python3 -c 'import sys; sys.exit(0 if 1.95 <= float(sys.argv[1]) <= 2.0 else 1)' "$RATIO" \
+    || die "early block 1 is not ~2x harder (${RATIO}x)"
   echo "OK"
 else
   echo "faketime not installed: skipped"

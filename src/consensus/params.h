@@ -151,7 +151,8 @@ struct Params
     /**
      * SMIB launch anchor for ASERT. When asertAnchorTime != 0, ASERT ignores the genesis block's
      * timestamp and bits and instead:
-     *   - block 1 must have asertAnchorBits (the launch difficulty), and
+     *   - block 1 must have asertAnchorBits (the launch difficulty) if timestamped at or after
+     *     asertAnchorTime; if timestamped earlier, a target 2x smaller per nASERTHalfLife early, and
      *   - block h (h >= 2) is scheduled for asertAnchorTime + h * nPowTargetSpacing, with
      *     asertAnchorBits as the on-schedule target.
      * 0 = off (original Nexa behaviour: anchor at genesis).

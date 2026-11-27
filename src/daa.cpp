@@ -240,9 +240,20 @@ uint32_t GetNextASERTWorkRequired(const CBlockIndex *pindexPrev,
     // genesis block's timestamp and (minimum) difficulty. See Consensus::Params::asertAnchorTime.
     if (params.asertAnchorTime != 0)
     {
-        // Block 1 is mined at exactly the launch difficulty.
+        // Block 1 is mined at exactly the launch difficulty, unless it is timestamped before the launch time:
+        // then it is exponentially harder (same half-life as later blocks: 2x per half-life early), so the
+        // released code can't be used to mine block 1 early at launch difficulty. With MAX_FUTURE_BLOCK_TIME
+        // (nodes reject timestamps > now + 2 h), any head start is limited to 2 h before the launch time.
         if (pindexPrev->height() == 0)
-            return params.asertAnchorBits;
+        {
+            if (pblock == nullptr || pblock->GetBlockTime() >= params.asertAnchorTime)
+                return params.asertAnchorBits;
+            // CalculateASERT's exponent is (nTimeDiff - spacing * (nHeightDiff + 1)) / halfLife = early / halfLife
+            const int64_t early = pblock->GetBlockTime() - params.asertAnchorTime; // negative
+            return CalculateASERT(arith_uint256().SetCompact(params.asertAnchorBits), params.nPowTargetSpacing,
+                early + params.nPowTargetSpacing, 0, powLimit, params.nASERTHalfLife)
+                .GetCompact();
+        }
         // Block 1 acts as the anchor block; its virtual parent is at asertAnchorTime. So block h is
         // on schedule at asertAnchorTime + h * spacing:
         //   exponent = (prevTime - anchorTime - spacing * prevHeight) / halfLife
