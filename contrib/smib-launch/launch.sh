@@ -21,7 +21,7 @@
 #   4. edit src/chainparams.cpp (mainnet only)    5. make again
 #   6. start a throwaway node: genesis hash and time must match
 #   7. two throwaway nodes with faked clocks: block-1 work must be exactly the anchor difficulty
-#      just after T, and exactly 2x harder 2 h before T
+#      just after T, and 2^(early/2 h) harder half-way between the genesis and T (at most 2 h early)
 #   8. full unit tests with the clock faked to G + 2 days (genesis-age quirk, see CLAUDE.md)
 #   9. write doc/smib/genesis.md (the public record)   10. optional commit / tag / Windows build
 # Nothing is pushed: the script prints the push commands at the end.
@@ -200,19 +200,23 @@ if command -v faketime >/dev/null; then
   echo "block-1 work 1 min after launch: nBits $AFTER (expected $ABITS_NOW)"
   [ -n "$AFTER" ] || die "could not get a mining candidate from the faked-clock nodes"
   [ "${AFTER,,}" = "${ABITS_NOW,,}" ] || die "launch difficulty $AFTER != anchor $ABITS_NOW"
-  # The faked clock keeps running while the nodes start, so "2 h early" is really a few seconds less:
-  # expect a little under 2x (1.95x..2x).
-  BEFORE=$(cand_bits $((T - 7200)))
+  # Early check: block 1 can't be stamped before the genesis, so test half-way between G and T (at most 2 h early).
+  # Expected: 2^(early/half-life) harder; the faked clock keeps running while the nodes start, so the block is
+  # stamped a little later than the start time: allow up to 60 s of drift.
+  EARLY=$(( (T - G) / 2 )); [ $EARLY -gt 7200 ] && EARLY=7200
+  BEFORE=$(cand_bits $((T - EARLY)))
   [ -n "$BEFORE" ] || die "could not get an early mining candidate from the faked-clock nodes"
-  RATIO=$(python3 -c '
+  read -r RATIO LO HI <<< "$(python3 -c '
 import sys
 def target(c):
     c = int(c, 16); e, m = c >> 24, c & 0x7fffff
     return m << (8 * (e - 3)) if e > 3 else m >> (8 * (3 - e))
-print("%.4f" % (target(sys.argv[1]) / target(sys.argv[2])))' "$ABITS_NOW" "$BEFORE")
-  echo "block-1 work 2 h before launch:  nBits $BEFORE = ${RATIO}x harder (expected just under 2x)"
-  python3 -c 'import sys; sys.exit(0 if 1.95 <= float(sys.argv[1]) <= 2.0 else 1)' "$RATIO" \
-    || die "early block 1 is not ~2x harder (${RATIO}x)"
+early, hl = int(sys.argv[3]), 7200
+print("%.4f %.4f %.4f" % (target(sys.argv[1]) / target(sys.argv[2]), 2 ** ((early - 60) / hl), 2 ** (early / hl)))' \
+    "$ABITS_NOW" "$BEFORE" "$EARLY")"
+  echo "block-1 work ${EARLY} s before launch: nBits $BEFORE = ${RATIO}x harder (expected ${LO}x..${HI}x)"
+  python3 -c 'import sys; r, lo, hi = map(float, sys.argv[1:]); sys.exit(0 if lo * 0.999 <= r <= hi * 1.001 else 1)' \
+    "$RATIO" "$LO" "$HI" || die "early block 1 has the wrong difficulty (${RATIO}x, expected ${LO}x..${HI}x)"
   echo "OK"
 else
   echo "faketime not installed: skipped"
