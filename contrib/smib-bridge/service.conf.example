@@ -13,6 +13,19 @@ PAYOUT_ARGS=""           # e.g. "--min-payout 500 --fee 0.02"
 #   POOL_ARGS="--address smib:..."
 POOL_ARGS=""
 
+# Block explorer (contrib/smib-explorer): on by default, serves http://127.0.0.1:7352/ (this machine only).
+EXPLORER=1
+EXPLORER_ARGS=""
+
+# DNS seeder (contrib/smib-seeder): only on a server with a fixed public IP and the Porkbun NS records set up.
+#   SEEDER=1
+#   SEEDER_ARGS="--zone seed.smibcoin.com --ns seed-ns.smibcoin.com --mbox hostmaster.smibcoin.com --static <public IP>"
+SEEDER=0
+SEEDER_ARGS=""
+
+# POOL=0 runs the node (and explorer/seeder) without the stratum pool and payouts.
+POOL=1
+
 # Extra smibd arguments (mainnet only). At launch, while the genesis block is older than 24 h, the node
 # refuses to hand out mining work until block 1 exists; this lifts that (see CLAUDE.md "Launch requirement"):
 #   NODE_ARGS="-maxtipage=315360000"

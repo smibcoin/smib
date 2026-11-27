@@ -1,0 +1,128 @@
+# SMIB continuous integration (GitHub Actions).
+#
+# linux:   every push to main / pull request (docs-only changes skipped): build the node (no GUI) with
+#          ccache, run all unit tests and the Python tests (pool payouts, explorer, DNS seeder).
+# windows: on demand (Actions tab -> CI -> Run workflow) and for tags: cross-compile with the cached
+#          depends tree and upload the installer and .exe files as an artifact.
+#
+# Minutes: private repositories get a monthly allowance of free minutes. The first Linux run takes the
+# longest (no ccache yet); later runs reuse the cache. The Windows job is on demand because building
+# the depends tree the first time takes over an hour.
+name: CI
+
+on:
+  push:
+    branches: [main]
+    tags: ["smib-v*"]
+    paths-ignore: ["**.md", "website/**", "doc/**"]
+  pull_request:
+    paths-ignore: ["**.md", "website/**", "doc/**"]
+  workflow_dispatch:
+    inputs:
+      windows:
+        description: "Also build the Windows installer"
+        type: boolean
+        default: true
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  linux:
+    runs-on: ubuntu-22.04
+    timeout-minutes: 180
+    env:
+      CCACHE_DIR: ${{ github.workspace }}/.ccache
+      CCACHE_MAXSIZE: 1G
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install build tools and libraries
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y build-essential libtool autotools-dev automake autoconf pkg-config \
+            bsdmainutils python3 cmake libssl-dev libevent-dev libboost-all-dev libgmp-dev libzmq3-dev \
+            libminiupnpc-dev libdb-dev libdb++-dev ccache faketime dnsutils
+
+      - name: Restore ccache
+        uses: actions/cache@v4
+        with:
+          path: .ccache
+          key: ccache-linux-${{ github.sha }}
+          restore-keys: ccache-linux-
+
+      - name: Build
+        run: |
+          ./autogen.sh
+          ./configure --with-gui=no
+          make -j"$(nproc)"
+          ccache --show-stats | head -20
+
+      - name: Unit tests
+        run: |
+          # Genesis-age quirk (CLAUDE.md "Building"): within ~2 days of the mainnet genesis, fake the clock.
+          G=$(sed -n '/class CNexaParams/,/^};/p' src/chainparams.cpp | grep -oE 'nTimeLastCheckpoint = [0-9]+' | grep -oE '[0-9]+')
+          if [ "$(date +%s)" -lt $((G + 2 * 86400)) ]; then
+            echo "genesis is recent: running with the clock faked to genesis + 2 days"
+            TZ=UTC faketime "$(date -u -d @$((G + 2 * 86400)) '+%F %T')" src/test/test_nexa --report_level=short
+          else
+            src/test/test_nexa --report_level=short
+          fi
+
+      - name: Python tests (payouts, explorer, DNS seeder)
+        run: |
+          python3 contrib/smib-bridge/payouts_test.py
+          python3 contrib/smib-explorer/explorer_test.py
+          python3 contrib/smib-seeder/seeder_test.py --live
+
+  windows:
+    if: github.event_name == 'workflow_dispatch' && inputs.windows || startsWith(github.ref, 'refs/tags/')
+    runs-on: ubuntu-22.04
+    timeout-minutes: 300
+    env:
+      HOST: x86_64-w64-mingw32
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install cross-compile tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y build-essential libtool autotools-dev automake autoconf pkg-config \
+            bsdmainutils python3 curl cmake nsis g++-mingw-w64-x86-64 mingw-w64-x86-64-dev
+          sudo update-alternatives --set x86_64-w64-mingw32-g++ /usr/bin/x86_64-w64-mingw32-g++-posix
+          sudo update-alternatives --set x86_64-w64-mingw32-gcc /usr/bin/x86_64-w64-mingw32-gcc-posix
+
+      - name: Restore depends (libraries)
+        id: depends
+        uses: actions/cache@v4
+        with:
+          path: depends/x86_64-w64-mingw32
+          key: depends-win64-${{ hashFiles('depends/packages/*.mk', 'depends/Makefile', 'depends/hosts/*.mk', 'depends/patches/**') }}
+
+      - name: Build depends (first time only)
+        if: steps.depends.outputs.cache-hit != 'true'
+        run: make -C depends HOST=$HOST -j"$(nproc)"
+
+      - name: Build SMIB for Windows
+        run: |
+          ./autogen.sh
+          ./configure --prefix="$PWD/depends/$HOST" --with-qtdbus=no
+          make -j"$(nproc)"
+          make deploy
+          mkdir -p out
+          cp release/*.exe smib-*-win64-setup.exe out/
+          x86_64-w64-mingw32-strip -o out/smib-tx.exe src/smib-tx.exe
+          x86_64-w64-mingw32-strip -o out/smib-miner.exe src/smib-miner.exe
+          x86_64-w64-mingw32-strip -o out/test_nexa.exe src/test/test_nexa.exe
+          ls -la out
+
+      - name: Upload Windows build
+        uses: actions/upload-artifact@v4
+        with:
+          name: smib-windows-${{ github.sha }}
+          path: out/
+          retention-days: 30

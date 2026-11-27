@@ -1,14 +1,18 @@
 #!/bin/bash
-# SMIB service: keeps the SMIB node(s), the stratum pool and the payouts running.
+# SMIB service: keeps the SMIB node(s), the stratum pool, the payouts, the block explorer and the
+# DNS seeder running.
 #
 #   smib-service.sh run      run in the foreground (what the Windows auto-start task uses)
 #   smib-service.sh start    run in the background
-#   smib-service.sh stop     stop the service, the pool and the node(s)
+#   smib-service.sh stop     stop the service, its helpers and the node(s)
 #   smib-service.sh status   show what is running
 #
 # What "run" does:
 #   * starts the node(s): testnet = the 2-node test network (testnet.sh); mainnet = one smibd
-#   * starts the pool (echelon_bridge.py) and restarts it if it dies (backs off if it keeps crashing)
+#   * starts the helpers and restarts any that die (backs off if one keeps crashing):
+#       pool      echelon_bridge.py (stratum + stats page)          POOL=1 (default)
+#       explorer  contrib/smib-explorer/explorer.py (127.0.0.1:7352) EXPLORER=1 (default)
+#       seeder    contrib/smib-seeder/seeder.py (DNS)               SEEDER=0 (default; needs SEEDER_ARGS)
 #   * restarts the node(s) if RPC stops answering
 #   * runs payouts.py every PAYOUT_INTERVAL seconds: a DRY RUN unless PAY=1 in the config
 #   * trims logs in LOGDIR when they grow past 50 MB
@@ -27,6 +31,11 @@ POOL_ARGS=""             # extra echelon_bridge.py arguments, e.g. --address smi
 PAYOUT_ARGS=""           # extra payouts.py arguments, e.g. --min-payout 500
 PAYOUT_INTERVAL=600      # seconds between payout runs (0 = never)
 PAY=0                    # 1 = payouts.py really sends coins; 0 = dry run (report only)
+POOL=1                   # 1 = run the stratum pool
+EXPLORER=1               # 1 = run the block explorer (127.0.0.1:7352 unless EXPLORER_ARGS says otherwise)
+EXPLORER_ARGS=""         # extra explorer.py arguments, e.g. --port 7352
+SEEDER=0                 # 1 = run the DNS seeder (a server with a public IP; see contrib/smib-seeder/README.md)
+SEEDER_ARGS=""           # required with SEEDER=1, e.g. "--zone seed.smibcoin.com --ns seed-ns.smibcoin.com --static <ip>"
 LOGDIR="$HOME/smib-logs"
 CHECK_INTERVAL=15        # seconds between health checks
 [ -f "$CONF" ] && . "$CONF"
@@ -63,20 +72,58 @@ stop_nodes() {
   else "${CLI[@]}" stop >> "$SLOG" 2>&1; fi
 }
 
-POOL_PID=""
-start_pool() {
-  python3 -u "$DIR/echelon_bridge.py" --rpc-url "$RPC_URL" --datadir "$DATADIR" \
-    --share-log "$SHARE_LOG" --payout-db "$PAYOUT_DB" $POOL_ARGS >> "$LOGDIR/pool-$NETWORK.log" 2>&1 < /dev/null &
-  POOL_PID=$!
-  say "pool started (pid $POOL_PID)"
+# ---------- helpers (pool, explorer, seeder): started, watched and restarted the same way ----------
+declare -A HPID=() HCRASH=()
+HELPERS=()
+[ "$POOL" = 1 ] && HELPERS+=(pool)
+[ "$EXPLORER" = 1 ] && HELPERS+=(explorer)
+if [ "$SEEDER" = 1 ]; then
+  if [ -z "$SEEDER_ARGS" ]; then echo "SEEDER=1 needs SEEDER_ARGS (at least --zone and --ns)"; exit 1; fi
+  HELPERS+=(seeder)
+fi
+
+start_helper() {  # $1 = pool | explorer | seeder
+  local log="$LOGDIR/$1-$NETWORK.log"
+  case "$1" in
+    pool) python3 -u "$DIR/echelon_bridge.py" --rpc-url "$RPC_URL" --datadir "$DATADIR" \
+            --share-log "$SHARE_LOG" --payout-db "$PAYOUT_DB" $POOL_ARGS >> "$log" 2>&1 < /dev/null & ;;
+    explorer) python3 -u "$NEXA/contrib/smib-explorer/explorer.py" --network "$NETWORK" --rpc-url "$RPC_URL" \
+            --datadir "$DATADIR" $EXPLORER_ARGS >> "$log" 2>&1 < /dev/null & ;;
+    seeder) python3 -u "$NEXA/contrib/smib-seeder/seeder.py" --network "$NETWORK" --rpc-url "$RPC_URL" \
+            --datadir "$DATADIR" $SEEDER_ARGS >> "$log" 2>&1 < /dev/null & ;;
+  esac
+  HPID[$1]=$!
+  say "$1 started (pid ${HPID[$1]})"
 }
 
-stop_pool() {
-  if [ -n "$POOL_PID" ] && kill -0 "$POOL_PID" 2>/dev/null; then
-    kill "$POOL_PID"; wait "$POOL_PID" 2>/dev/null
-    say "pool stopped"
-  fi
-  POOL_PID=""
+stop_helpers() {
+  local h
+  for h in "${HELPERS[@]+"${HELPERS[@]}"}"; do
+    if [ -n "${HPID[$h]:-}" ] && kill -0 "${HPID[$h]}" 2>/dev/null; then
+      kill "${HPID[$h]}"; wait "${HPID[$h]}" 2>/dev/null
+      say "$h stopped"
+    fi
+    HPID[$h]=""
+  done
+}
+
+check_helpers() {  # restart dead helpers; back off 5 min if one died more than 5 times in 5 min
+  local h now t kept
+  now=$(date +%s)
+  for h in "${HELPERS[@]+"${HELPERS[@]}"}"; do
+    [ -n "${HPID[$h]:-}" ] && kill -0 "${HPID[$h]}" 2>/dev/null && continue
+    kept=""
+    for t in ${HCRASH[$h]:-}; do [ $((now - t)) -lt 300 ] && kept="$kept $t"; done
+    HCRASH[$h]="$kept $now"
+    if [ "$(echo ${HCRASH[$h]} | wc -w)" -gt 5 ]; then
+      say "$h died more than 5 times in 5 minutes: waiting 5 minutes before the next try (see $h-$NETWORK.log)"
+      sleep 300 & wait $!
+      HCRASH[$h]=""
+    else
+      say "$h not running: restarting"
+    fi
+    start_helper "$h"
+  done
 }
 
 run_payouts() {
@@ -101,12 +148,13 @@ cmd_run() {
   exec 9>"$LOCKFILE"
   if ! flock -n 9; then echo "smib-service ($NETWORK) is already running"; exit 1; fi
   echo $$ > "$PIDFILE"
-  trap 'say "stopping"; stop_pool; stop_nodes; rm -f "$PIDFILE"; exit 0' TERM INT
-  say "service starting: network=$NETWORK pay=$PAY payout_interval=${PAYOUT_INTERVAL}s config=$CONF"
+  trap 'say "stopping"; stop_helpers; stop_nodes; rm -f "$PIDFILE"; exit 0' TERM INT
+  say "service starting: network=$NETWORK helpers=[${HELPERS[*]+${HELPERS[*]}}] pay=$PAY payout_interval=${PAYOUT_INTERVAL}s config=$CONF"
   [ "$PAY" = 1 ] || say "payouts are a DRY RUN (set PAY=1 in $CONF to send coins)"
   node_ok || start_nodes || say "WARNING: node RPC not answering after start; will keep trying"
-  start_pool
-  local last_payout=$(date +%s) node_fail=0 crashes=() now
+  local h
+  for h in "${HELPERS[@]+"${HELPERS[@]}"}"; do start_helper "$h"; done
+  local last_payout=$(date +%s) node_fail=0 now
   while true; do
     sleep "$CHECK_INTERVAL" & wait $!   # wait: lets the TERM trap run at once
     now=$(date +%s)
@@ -118,18 +166,8 @@ cmd_run() {
         node_fail=0
       fi
     fi
-    if [ -z "$POOL_PID" ] || ! kill -0 "$POOL_PID" 2>/dev/null; then
-      crashes=($(for t in "${crashes[@]+"${crashes[@]}"}"; do [ $((now - t)) -lt 300 ] && echo "$t"; done) "$now")
-      if [ "${#crashes[@]}" -gt 5 ]; then
-        say "pool died ${#crashes[@]} times in 5 minutes: waiting 5 minutes before the next try (see pool-$NETWORK.log)"
-        sleep 300 & wait $!
-        crashes=()
-      else
-        say "pool not running: restarting"
-      fi
-      start_pool
-    fi
-    if [ "$PAYOUT_INTERVAL" -gt 0 ] && [ $((now - last_payout)) -ge "$PAYOUT_INTERVAL" ]; then
+    check_helpers
+    if [ "$POOL" = 1 ] && [ "$PAYOUT_INTERVAL" -gt 0 ] && [ $((now - last_payout)) -ge "$PAYOUT_INTERVAL" ]; then
       run_payouts
       last_payout=$now
     fi
@@ -146,9 +184,18 @@ cmd_status() {
   if [ "$NETWORK" = testnet ]; then "$DIR/testnet.sh" status; else
     node_ok && echo "node: height $("${CLI[@]}" getblockcount), peers $("${CLI[@]}" getconnectioncount)" || echo "node: not answering"
   fi
-  if pgrep -f "python3 -u $DIR/echelon_bridge.py" >/dev/null; then echo "pool: running"; else echo "pool: not running"; fi
+  local h script
+  for h in pool explorer seeder; do
+    case "$h" in pool) script="$DIR/echelon_bridge.py" ;; explorer) script="$NEXA/contrib/smib-explorer/explorer.py" ;;
+                 seeder) script="$NEXA/contrib/smib-seeder/seeder.py" ;; esac
+    if pgrep -f "python3 -u $script --.*$NETWORK" >/dev/null || { [ "$h" = pool ] && pgrep -f "python3 -u $script" >/dev/null; }; then
+      echo "$h: running"
+    else
+      echo "$h: not running$(echo " ${HELPERS[*]+${HELPERS[*]}} " | grep -q " $h " || echo " (off in config)")"
+    fi
+  done
   echo "payouts: $([ "$PAY" = 1 ] && echo "PAYING" || echo "dry run"), every ${PAYOUT_INTERVAL}s"
-  echo "stats page: http://127.0.0.1:7351/   logs: $LOGDIR"
+  echo "stats page: http://127.0.0.1:7351/   explorer: http://127.0.0.1:7352/   logs: $LOGDIR"
   tail -n 5 "$SLOG" 2>/dev/null
 }
 
