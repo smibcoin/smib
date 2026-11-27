@@ -793,12 +793,16 @@ void SelectParams(const std::string &network)
     SelectBaseParams(network);
     pCurrentParams = &Params(network);
     // SMIB: testnet-only override of the ASERT launch time, so each private test can "launch now".
+    // Not in libnexa (built with BUILD_BITCOIN_INTERNAL): it has no command-line argument code, and the Windows
+    // DLL link fails on the GetArg reference. Mobile/JS wallets never run a private testnet anyway.
+#ifndef BUILD_BITCOIN_INTERNAL
     if (network == CBaseChainParams::TESTNET)
     {
         int64_t anchorTime = GetArg("-testnetanchortime", (int64_t)0);
         if (anchorTime > 0)
             pCurrentParams->GetModifiableConsensus().asertAnchorTime = anchorTime;
     }
+#endif
 }
 
 
