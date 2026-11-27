@@ -18,9 +18,10 @@ define(_CLIENT_VERSION_IS_RELEASE, true)
 define(_COPYRIGHT_YEAR, 2026)
 define(_COPYRIGHT_HOLDERS,[The %s developers])
 define(_COPYRIGHT_HOLDERS_SUBSTITUTION,[Bitcoin Bitcoin XT and Bitcoin Unlimited])
-dnl SMIB: package name "SMIB" (Nexa: "Nexa"); tarname "nexa" unchanged.
+dnl SMIB: package name "SMIB" (Nexa: "Nexa"); tarname "smib" (Nexa: "nexa"). The Windows installer uses the tarname
+dnl       for the URL protocol it registers (must be smib:, the wallet's URI scheme) and for the installer file name.
 dnl SMIB: bug-report contact bugs@smibcoin.com (forwards to the project inbox). Nexa: https://gitlab.com/nexa/nexa/issues
-AC_INIT([SMIB],m4_join([.],_CLIENT_VERSION_MAJOR,_CLIENT_VERSION_MINOR,_CLIENT_VERSION_REVISION,_CLIENT_VERSION_BUILD)m4_if(_CLIENT_VERSION_RC, [0], [], [rc]_CLIENT_VERSION_RC),[bugs@smibcoin.com],[nexa])
+AC_INIT([SMIB],m4_join([.],_CLIENT_VERSION_MAJOR,_CLIENT_VERSION_MINOR,_CLIENT_VERSION_REVISION,_CLIENT_VERSION_BUILD)m4_if(_CLIENT_VERSION_RC, [0], [], [rc]_CLIENT_VERSION_RC),[bugs@smibcoin.com],[smib],[https://smibcoin.com])
 AC_CONFIG_SRCDIR([src/main.cpp])
 AC_CONFIG_HEADERS([src/config/nexa-config.h])
 AC_CONFIG_AUX_DIR([build-aux])
