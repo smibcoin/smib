@@ -19,6 +19,7 @@ import nexapow  # noqa: E402
 host = sys.argv[1] if len(sys.argv) > 1 else "127.0.0.1"
 port = int(sys.argv[2]) if len(sys.argv) > 2 else 7350
 want = int(sys.argv[3]) if len(sys.argv) > 3 else 3
+WORKER = sys.argv[4] if len(sys.argv) > 4 else "smibtest:cputest.worker1"
 
 s = socket.create_connection((host, port), timeout=30)
 state = {"job": None, "diff": None}
@@ -74,7 +75,7 @@ def check(label, cond, detail=""):
 
 sub = reply(send("mining.subscribe", ["cpu-test/1.0"]))
 extranonce = sub["result"][1]
-reply(send("mining.authorize", ["smibtest:cputest.worker1", "x"]))
+reply(send("mining.authorize", [WORKER, "x"]))
 s.settimeout(0.2)  # pick up the job/difficulty pushes
 try:
     while state["job"] is None or state["diff"] is None:
@@ -104,7 +105,7 @@ for i in range(want):
     job = state["job"]
     t0 = time.time()
     nonce_hex, tries, achieved = mine(job, state["diff"])
-    r = reply(send("mining.submit", ["smibtest:cputest.worker1", job[0], nonce_hex, job[3]]))
+    r = reply(send("mining.submit", [WORKER, job[0], nonce_hex, job[3]]))
     check(f"share {i + 1} accepted", r.get("result") is True and r.get("error") is None,
           f"{tries} tries, {time.time() - t0:.1f}s, achieved diff {achieved:.3g}, reply {r.get('error')}")
     if i == 0:
@@ -113,13 +114,13 @@ for i in range(want):
         was_block = nexapow.pow_value(bytes.fromhex(job[1]), bytes.fromhex(nonce_hex)) <= \
             nexapow.bits_to_target(int(job[2], 16))
         dup_code, low_code = (21, 21) if was_block else (22, 23)
-        r = reply(send("mining.submit", ["smibtest:cputest.worker1", job[0], nonce_hex, job[3]]))
+        r = reply(send("mining.submit", [WORKER, job[0], nonce_hex, job[3]]))
         check(f"same share again -> {dup_code} {'stale (job used by the block)' if was_block else 'duplicate'}",
               (r.get("error") or [None])[0] == dup_code, str(r.get("error")))
         bad = extranonce + os.urandom(8).hex()
         v = nexapow.pow_value(bytes.fromhex(job[1]), bytes.fromhex(bad))
         if v is not None and v > nexapow.target_for_difficulty(state["diff"]):
-            r = reply(send("mining.submit", ["smibtest:cputest.worker1", job[0], bad, job[3]]))
+            r = reply(send("mining.submit", [WORKER, job[0], bad, job[3]]))
             check(f"random nonce -> {low_code} {'stale (job used by the block)' if was_block else 'low difficulty'}",
                   (r.get("error") or [None])[0] == low_code, str(r.get("error")))
     # Was it a block? Then the pool fetches new work for a new tip; collect it.
@@ -135,7 +136,7 @@ for i in range(want):
 
 if blocks_job is not None:
     nonce_hex, _, _ = mine(blocks_job, state["diff"])
-    r = reply(send("mining.submit", ["smibtest:cputest.worker1", blocks_job[0], nonce_hex, blocks_job[3]]))
+    r = reply(send("mining.submit", [WORKER, blocks_job[0], nonce_hex, blocks_job[3]]))
     check("share for a job from before the new tip -> 21 stale", (r.get("error") or [None])[0] == 21, str(r.get("error")))
 
 print("ALL PASSED" if not failures else f"{len(failures)} FAILED: {failures}")
