@@ -130,6 +130,7 @@ NEXA_TESTS =\
   test/rpc_tests.cpp \
   test/sanity_tests.cpp \
   test/schnorr_tests.cpp \
+  test/smib_genesis_tool.cpp \
   test/script_bitfield_tests.cpp \
   test/script_op_roll_pick_tests.cpp \
   test/script_P2SH_tests.cpp \

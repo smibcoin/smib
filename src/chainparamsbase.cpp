@@ -85,7 +85,12 @@ std::string ChainNameFromCommandLine()
     num_selected += fRegTest;
     bool fTestNet = GetBoolArg("-testnet", false);
     num_selected += fTestNet;
-    bool fStormTest = GetBoolArg("-stormtest", false);
+    // SMIB: Nexa's "stormtest" Tailstorm developer network keeps Nexa's ports/magic and runs the new PoW from
+    // height 2. It is not selectable in SMIB (its code is left in place so Nexa merges stay simple). Refuse it
+    // here too, in case it comes from a config file.
+    if (GetBoolArg("-stormtest", false))
+        throw std::runtime_error("SMIB has no stormtest network (-stormtest is not supported)");
+    bool fStormTest = false;
     num_selected += fStormTest;
     bool fScaleNet = GetBoolArg("-scalenet", false);
     num_selected += fScaleNet;
