@@ -27,8 +27,11 @@ case "${1:-status}" in
   start)
     mkdir -p "$HOME/.smib" "$HOME/smib-testnet-b"
     [ -n "$ANCHOR_ARG" ] && echo "launch anchor: $ANCHOR_ARG ($(date -u -d @"$(cat "$ANCHOR_FILE")"))"
-    "$SRC/nexad" $A $ANCHOR_ARG -daemon -addnode=127.0.0.1:7340
-    "$SRC/nexad" $B $ANCHOR_ARG -daemon -addnode=127.0.0.1:7330
+    # -maxtipage: a node whose newest block is older than this (default 24 h) thinks it is still downloading
+    # the chain and refuses getminingcandidate. A fresh test chain's tip is the genesis block (2026-11-25), so
+    # allow 10 years. (Same problem at mainnet launch: see CLAUDE.md "Launch requirements".)
+    "$SRC/nexad" $A $ANCHOR_ARG -maxtipage=315360000 -daemon -addnode=127.0.0.1:7340
+    "$SRC/nexad" $B $ANCHOR_ARG -maxtipage=315360000 -daemon -addnode=127.0.0.1:7330
     for i in $(seq 1 60); do
       "$SRC/nexa-cli" $A getblockcount >/dev/null 2>&1 && "$SRC/nexa-cli" $B getblockcount >/dev/null 2>&1 && break
       sleep 1

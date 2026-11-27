@@ -42,7 +42,10 @@ import nexapow  # noqa: E402
 
 log = logging.getLogger("pool")
 
-JOBS_PER_TIP = 16  # jobs kept valid for the current chain tip (new transactions make new jobs)
+# Jobs kept valid for the current chain tip. Must stay below nexad's mining.maxCandidates (default 10,
+# DEFAULT_MAX_MINING_CANDIDATES in src/policy/policy.h): nexad forgets older candidates, and a block found on
+# a forgotten candidate is refused ("id not found (stale candidate)").
+JOBS_PER_TIP = 8
 VARDIFF_MIN_SHARES = 8  # shares needed before vardiff judges a miner's rate (unless 4 retarget periods pass)
 
 
@@ -107,6 +110,7 @@ class Pool:
         self.clients = set()
         self.jobs = {}  # job_id -> Job (only jobs for the current tip)
         self.current = None  # newest Job
+        self.current_time = 0.0  # when self.current was made
         self.tip = None
         self.job_counter = 0
         self.extranonce_counter = 0
@@ -120,18 +124,32 @@ class Pool:
     async def rpc(self, method, params=None):
         return await asyncio.to_thread(self.node.call, method, params)
 
-    async def refresh_job(self):
+    async def refresh_job(self, force=False):
+        """Make a new job when the chain tip changed, or (same tip) when the current job is older than
+        --job-refresh seconds and the node's template changed (new transactions, newer time).
+
+        Every job goes out with clean = true, which makes miners drop their current work. nexad builds a
+        new candidate every ~30 s (mining.minCandidateInterval) even without a new block; passing each one
+        on made the Matchbox restart every 30 s (wire fact 8), so same-tip refreshes are rate-limited."""
         params = [None, self.args.address] if self.args.address else []
         try:
             tip = await self.rpc("getbestblockhash")
+        except Exception as e:
+            log.warning("node RPC failed: %s", e)
+            return
+        new_tip = tip != self.tip
+        if not new_tip and not force and self.current is not None and \
+                (self.args.job_refresh <= 0 or time.time() - self.current_time < self.args.job_refresh):
+            return
+        try:
             cand = await self.rpc("getminingcandidate", params)
             height = await self.rpc("getblockcount") + 1
         except Exception as e:
             log.warning("node RPC failed: %s", e)
             return
-        new_tip = tip != self.tip
-        if not new_tip and self.current is not None and \
+        if not new_tip and not force and self.current is not None and \
                 bytes.fromhex(cand["headerCommitment"])[::-1] == self.current.commitment:
+            self.current_time = time.time()  # nothing new; check again after another --job-refresh
             return
         if new_tip:
             if self.tip is not None:
@@ -144,19 +162,23 @@ class Pool:
         while len(self.jobs) > JOBS_PER_TIP:
             del self.jobs[next(iter(self.jobs))]
         self.current = job
+        self.current_time = time.time()
         self.block_diff = bits_to_difficulty(job.nbits)
-        log.info("new job %s  height=%d  nBits=%s (difficulty %.4g)  candidate=%s",
-                 job.job_id, height, cand["nBits"], self.block_diff, job.cand_id)
+        log.info("new job %s  height=%d  nBits=%s (difficulty %.4g)  candidate=%s  (%s)",
+                 job.job_id, height, cand["nBits"], self.block_diff, job.cand_id,
+                 "new tip" if new_tip else "template refresh")
         for c in list(self.clients):
             c.notify_job(job)
 
     async def work_loop(self):
+        force = False
         while True:
-            await self.refresh_job()
+            await self.refresh_job(force)
             try:
                 await asyncio.wait_for(self.refresh_event.wait(), timeout=self.args.poll)
+                force = True  # a block was submitted: nexad dropped that candidate, get new work now
             except asyncio.TimeoutError:
-                pass
+                force = False
             self.refresh_event.clear()
 
     async def submit(self, client, job_id, nonce_hex):
@@ -214,10 +236,12 @@ class Pool:
                 log.info("*** BLOCK ACCEPTED *** height=%d from %s  achieved difficulty %.4g (block %.4g)  nonce=%s",
                          job.height, client.worker, achieved, self.block_diff, nonce_hex)
             else:
-                # The pool's own check said "block", so a node rejection means a bug or a race with
-                # another block; log loudly. The miner still gets credit for the share.
+                # The pool's own check said "block", so a node rejection means a bug, a race with another
+                # block, or a candidate nexad already forgot (see JOBS_PER_TIP); log loudly. The miner still
+                # gets credit for the share.
                 self.stats["node_rejected"] += 1
-                log.warning("node REJECTED a block that passed the pool's PoW check: %s", res)
+                log.warning("node REJECTED a block that passed the pool's PoW check (job %s, candidate %s): %s",
+                            job_id, job.cand_id, res)
         return None
 
     def new_extranonce(self):
@@ -391,7 +415,10 @@ async def main():
     p.add_argument("--min-diff", type=float, default=0.001)
     p.add_argument("--share-interval", type=float, default=10, help="target seconds between shares per miner")
     p.add_argument("--retarget", type=float, default=30, help="seconds between vardiff adjustments")
-    p.add_argument("--poll", type=float, default=2, help="seconds between new-work checks")
+    p.add_argument("--poll", type=float, default=2, help="seconds between chain-tip checks")
+    p.add_argument("--job-refresh", type=float, default=120,
+                   help="with no new block, send a refreshed template (new transactions) at most this often, "
+                        "in seconds; 0 = only on a new block (default 120)")
     p.add_argument("--share-log", default="~/smib-shares.jsonl", help="append accepted shares here (JSON lines)")
     p.add_argument("--debug", action="store_true", help="log every stratum message")
     args = p.parse_args()
