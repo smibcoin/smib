@@ -481,7 +481,7 @@ void NexaApplication::shutdownResult(int retval)
 void NexaApplication::handleRunawayException(const QString &message)
 {
     QMessageBox::critical(0, "Runaway exception",
-        BitcoinGUI::tr("A fatal error occurred. Nexa can no longer continue safely and will quit.") + QString("\n\n") +
+        BitcoinGUI::tr("A fatal error occurred. SMIB can no longer continue safely and will quit.") + QString("\n\n") +
             message);
     ::exit(EXIT_FAILURE);
 }
@@ -661,7 +661,7 @@ int main(int argc, char *argv[])
     catch (const std::exception &e)
     {
         QMessageBox::critical(
-            0, QObject::tr("Nexa"), QObject::tr("Error: Cannot parse program options: %1.").arg(e.what()));
+            0, QObject::tr("SMIB"), QObject::tr("Error: Cannot parse program options: %1.").arg(e.what()));
         return EXIT_FAILURE;
     }
 

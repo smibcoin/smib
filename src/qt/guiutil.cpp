@@ -133,7 +133,7 @@ void setupAddressWidget(QValidatedLineEdit *widget, QWidget *parent, bool fToken
     // We don't want translators to use own addresses in translations
     // and this is the only place, where this address is supplied.
     widget->setPlaceholderText(
-        QObject::tr("Enter a NEXA address (e.g. %1)").arg(QString::fromStdString(DummyAddress(params, GetConfig()))));
+        QObject::tr("Enter a SMIB address (e.g. %1)").arg(QString::fromStdString(DummyAddress(params, GetConfig()))));
     widget->setValidator(new AddressEntryValidator(params.CashAddrPrefix(), parent));
     widget->setCheckValidator(new AddressCheckValidator(parent, fTokens));
 }
@@ -151,7 +151,7 @@ QString bitcoinURIScheme(const CChainParams &params, bool useCashAddr)
 {
     if (!useCashAddr)
     {
-        return "nexa";
+        return "smib"; // SMIB (Nexa: "nexa")
     }
     return QString::fromStdString(params.CashAddrPrefix());
 }
@@ -1053,7 +1053,7 @@ QString formatTimeOffset(int64_t nTimeOffset)
     return QString(QObject::tr("%1 s")).arg(QString::number((int)nTimeOffset, 10));
 }
 
-QString uriPrefix() { return "nexa"; }
+QString uriPrefix() { return "smib"; } // SMIB (Nexa: "nexa")
 QString formateNiceTimeOffset(qint64 secs)
 {
     // Represent time from last generated block in human readable text

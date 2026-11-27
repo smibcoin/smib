@@ -61,11 +61,14 @@ static const int MAX_URI_LENGTH = 255;
 /* Number of frames in spinner animation */
 #define SPINNER_FRAMES 36
 
-#define QAPP_ORG_NAME "BitcoinUnlimited"
-#define QAPP_ORG_DOMAIN "bitcoinunlimited.info"
-#define QAPP_APP_NAME "Nexa"
-#define QAPP_APP_NAME_TESTNET "Nexa-testnet"
-#define QAPP_APP_NAME_REGTEST "Nexa-regtest"
-#define QAPP_APP_NAME_STORMTEST "Nexa-stormtest"
+// SMIB: Qt stores the GUI settings (including the chosen data directory) under these names, so they must differ
+// from Nexa's, or a SMIB wallet would read a Nexa wallet's settings on the same PC.
+// (Nexa: "BitcoinUnlimited", "bitcoinunlimited.info", "Nexa", "Nexa-testnet", "Nexa-regtest", "Nexa-stormtest")
+#define QAPP_ORG_NAME "SMIB"
+#define QAPP_ORG_DOMAIN "smib.invalid"
+#define QAPP_APP_NAME "SMIB"
+#define QAPP_APP_NAME_TESTNET "SMIB-testnet"
+#define QAPP_APP_NAME_REGTEST "SMIB-regtest"
+#define QAPP_APP_NAME_STORMTEST "SMIB-stormtest"
 
 #endif // NEXA_QT_GUICONSTANTS_H

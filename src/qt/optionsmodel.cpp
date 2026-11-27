@@ -68,12 +68,14 @@ void OptionsModel::Init(bool resetSettings)
         settings.setValue("nDisplayUnit", BitcoinUnits::NEX);
     nDisplayUnit = settings.value("nDisplayUnit").toInt();
 
+    // SMIB: no block explorer yet, so no default (Nexa: https://explorer.nexa.org/tx/%s and /token/%s, which would
+    // send SMIB transaction ids to Nexa's explorer). Set these to the SMIB explorer once it exists.
     if (!settings.contains("strThirdPartyTxUrls"))
-        settings.setValue("strThirdPartyTxUrls", "https://explorer.nexa.org/tx/%s");
+        settings.setValue("strThirdPartyTxUrls", "");
     strThirdPartyTxUrls = settings.value("strThirdPartyTxUrls", "").toString();
 
     if (!settings.contains("strThirdPartyTokenUrls"))
-        settings.setValue("strThirdPartyTokenUrls", "https://explorer.nexa.org/token/%s");
+        settings.setValue("strThirdPartyTokenUrls", "");
     strThirdPartyTokenUrls = settings.value("strThirdPartyTokenUrls", "").toString();
 
     if (!settings.contains("fCoinControlFeatures"))

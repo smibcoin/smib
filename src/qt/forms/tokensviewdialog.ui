@@ -126,7 +126,7 @@
           </sizepolicy>
          </property>
          <property name="toolTip">
-          <string>The Nexa address to send the payment to</string>
+          <string>The SMIB address to send the payment to</string>
          </property>
         </widget>
        </item>

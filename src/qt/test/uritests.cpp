@@ -22,54 +22,54 @@ void URITests::uriTestsBase58()
     uri.setUrl(QString("175tWpb8K1S7NmH4Zx6rewF9WQrcZv245W?req-dontexist="));
     QVERIFY(!GUIUtil::parseBitcoinURI(scheme, uri, &rv));
 
-    uri.setUrl(QString("nexa:175tWpb8K1S7NmH4Zx6rewF9WQrcZv245W?dontexist="));
+    uri.setUrl(QString("smib:175tWpb8K1S7NmH4Zx6rewF9WQrcZv245W?dontexist="));
     QVERIFY(GUIUtil::parseBitcoinURI(scheme, uri, &rv));
     QVERIFY(rv.address == QString("175tWpb8K1S7NmH4Zx6rewF9WQrcZv245W"));
     QVERIFY(rv.label == QString());
     QVERIFY(rv.amount == 0);
 
-    uri.setUrl(QString("nexa:175tWpb8K1S7NmH4Zx6rewF9WQrcZv245W?label=Wikipedia Example Address"));
+    uri.setUrl(QString("smib:175tWpb8K1S7NmH4Zx6rewF9WQrcZv245W?label=Wikipedia Example Address"));
     QVERIFY(GUIUtil::parseBitcoinURI(scheme, uri, &rv));
     QVERIFY(rv.address == QString("175tWpb8K1S7NmH4Zx6rewF9WQrcZv245W"));
     QVERIFY(rv.label == QString("Wikipedia Example Address"));
     QVERIFY(rv.amount == 0);
 
-    uri.setUrl(QString("nexa:175tWpb8K1S7NmH4Zx6rewF9WQrcZv245W?amount=0.01"));
+    uri.setUrl(QString("smib:175tWpb8K1S7NmH4Zx6rewF9WQrcZv245W?amount=0.01"));
     QVERIFY(GUIUtil::parseBitcoinURI(scheme, uri, &rv));
     QVERIFY(rv.address == QString("175tWpb8K1S7NmH4Zx6rewF9WQrcZv245W"));
     QVERIFY(rv.label == QString());
     QVERIFY(rv.amount == 1);
 
-    uri.setUrl(QString("nexa:175tWpb8K1S7NmH4Zx6rewF9WQrcZv245W?amount=100.01"));
+    uri.setUrl(QString("smib:175tWpb8K1S7NmH4Zx6rewF9WQrcZv245W?amount=100.01"));
     QVERIFY(GUIUtil::parseBitcoinURI(scheme, uri, &rv));
     QVERIFY(rv.address == QString("175tWpb8K1S7NmH4Zx6rewF9WQrcZv245W"));
     QVERIFY(rv.label == QString());
     QVERIFY(rv.amount == 10001);
 
-    uri.setUrl(QString("nexa:175tWpb8K1S7NmH4Zx6rewF9WQrcZv245W?amount=10000&label=Wikipedia Example"));
+    uri.setUrl(QString("smib:175tWpb8K1S7NmH4Zx6rewF9WQrcZv245W?amount=10000&label=Wikipedia Example"));
     QVERIFY(GUIUtil::parseBitcoinURI(scheme, uri, &rv));
     QVERIFY(rv.address == QString("175tWpb8K1S7NmH4Zx6rewF9WQrcZv245W"));
     QVERIFY(rv.amount == 1000000LL);
     QVERIFY(rv.label == QString("Wikipedia Example"));
 
-    uri.setUrl(QString("nexa:175tWpb8K1S7NmH4Zx6rewF9WQrcZv245W?message=Wikipedia Example Address"));
+    uri.setUrl(QString("smib:175tWpb8K1S7NmH4Zx6rewF9WQrcZv245W?message=Wikipedia Example Address"));
     QVERIFY(GUIUtil::parseBitcoinURI(scheme, uri, &rv));
     QVERIFY(rv.address == QString("175tWpb8K1S7NmH4Zx6rewF9WQrcZv245W"));
     QVERIFY(rv.label == QString());
 
-    QVERIFY(GUIUtil::parseBitcoinURI(scheme, "nexa://175tWpb8K1S7NmH4Zx6rewF9WQrcZv245W?"
+    QVERIFY(GUIUtil::parseBitcoinURI(scheme, "smib://175tWpb8K1S7NmH4Zx6rewF9WQrcZv245W?"
                                      "message=Wikipedia Example Address",
                                      &rv));
     QVERIFY(rv.address == QString("175tWpb8K1S7NmH4Zx6rewF9WQrcZv245W"));
     QVERIFY(rv.label == QString());
 
-    uri.setUrl(QString("nexa:175tWpb8K1S7NmH4Zx6rewF9WQrcZv245W?req-message=Wikipedia Example Address"));
+    uri.setUrl(QString("smib:175tWpb8K1S7NmH4Zx6rewF9WQrcZv245W?req-message=Wikipedia Example Address"));
     QVERIFY(GUIUtil::parseBitcoinURI(scheme, uri, &rv));
 
-    uri.setUrl(QString("nexa:175tWpb8K1S7NmH4Zx6rewF9WQrcZv245W?amount=1,000&label=Wikipedia Example"));
+    uri.setUrl(QString("smib:175tWpb8K1S7NmH4Zx6rewF9WQrcZv245W?amount=1,000&label=Wikipedia Example"));
     QVERIFY(!GUIUtil::parseBitcoinURI(scheme, uri, &rv));
 
-    uri.setUrl(QString("nexa:175tWpb8K1S7NmH4Zx6rewF9WQrcZv245W?amount=1,000.0&label=Wikipedia Example"));
+    uri.setUrl(QString("smib:175tWpb8K1S7NmH4Zx6rewF9WQrcZv245W?amount=1,000.0&label=Wikipedia Example"));
     QVERIFY(!GUIUtil::parseBitcoinURI(scheme, uri, &rv));
 }
 
@@ -79,80 +79,80 @@ void URITests::uriTestsCashAddr() {
     QString scheme =
         QString::fromStdString(Params(CBaseChainParams::NEXA).CashAddrPrefix());
 
-    uri.setUrl(QString("nexa:nqtsq5g5afx6leupc52th7k3gf9vc3dxl6zfev63wp0y86n9?"
+    uri.setUrl(QString("smib:nqtsq5g5afx6leupc52th7k3gf9vc3dxl6zfev639sh5we6n?"
                        "req-dontexist="));
     QVERIFY(!GUIUtil::parseBitcoinURI(scheme, uri, &rv));
 
-    uri.setUrl(QString("nexa:nqtsq5g5afx6leupc52th7k3gf9vc3dxl6zfev63wp0y86n9?"
+    uri.setUrl(QString("smib:nqtsq5g5afx6leupc52th7k3gf9vc3dxl6zfev639sh5we6n?"
                        "dontexist="));
     QVERIFY(GUIUtil::parseBitcoinURI(scheme, uri, &rv));
     QVERIFY(rv.address ==
-            QString("nexa:nqtsq5g5afx6leupc52th7k3gf9vc3dxl6zfev63wp0y86n9"));
+            QString("smib:nqtsq5g5afx6leupc52th7k3gf9vc3dxl6zfev639sh5we6n"));
     QVERIFY(rv.label == QString());
     QVERIFY(rv.amount == 0);
 
     uri.setUrl(
-        QString("nexa:nqtsq5g5afx6leupc52th7k3gf9vc3dxl6zfev63wp0y86n9?label="
+        QString("smib:nqtsq5g5afx6leupc52th7k3gf9vc3dxl6zfev639sh5we6n?label="
                 "Wikipedia Example Address"));
     QVERIFY(GUIUtil::parseBitcoinURI(scheme, uri, &rv));
     QVERIFY(rv.address ==
-            QString("nexa:nqtsq5g5afx6leupc52th7k3gf9vc3dxl6zfev63wp0y86n9"));
+            QString("smib:nqtsq5g5afx6leupc52th7k3gf9vc3dxl6zfev639sh5we6n"));
     QVERIFY(rv.label == QString("Wikipedia Example Address"));
     QVERIFY(rv.amount == 0);
 
     uri.setUrl(QString(
-        "nexa:nqtsq5g5afx6leupc52th7k3gf9vc3dxl6zfev63wp0y86n9?amount=0.01"));
+        "smib:nqtsq5g5afx6leupc52th7k3gf9vc3dxl6zfev639sh5we6n?amount=0.01"));
     QVERIFY(GUIUtil::parseBitcoinURI(scheme, uri, &rv));
     QVERIFY(rv.address ==
-            QString("nexa:nqtsq5g5afx6leupc52th7k3gf9vc3dxl6zfev63wp0y86n9"));
+            QString("smib:nqtsq5g5afx6leupc52th7k3gf9vc3dxl6zfev639sh5we6n"));
     QVERIFY(rv.label == QString());
     QVERIFY(rv.amount == 1);
 
     uri.setUrl(QString(
-        "nexa:nqtsq5g5afx6leupc52th7k3gf9vc3dxl6zfev63wp0y86n9?amount=1.01"));
+        "smib:nqtsq5g5afx6leupc52th7k3gf9vc3dxl6zfev639sh5we6n?amount=1.01"));
     QVERIFY(GUIUtil::parseBitcoinURI(scheme, uri, &rv));
     QVERIFY(rv.address ==
-            QString("nexa:nqtsq5g5afx6leupc52th7k3gf9vc3dxl6zfev63wp0y86n9"));
+            QString("smib:nqtsq5g5afx6leupc52th7k3gf9vc3dxl6zfev639sh5we6n"));
     QVERIFY(rv.label == QString());
     QVERIFY(rv.amount == 101);
 
     uri.setUrl(QString(
-        "nexa:nqtsq5g5afx6leupc52th7k3gf9vc3dxl6zfev63wp0y86n9?amount=100&"
+        "smib:nqtsq5g5afx6leupc52th7k3gf9vc3dxl6zfev639sh5we6n?amount=100&"
         "label=Wikipedia Example"));
     QVERIFY(GUIUtil::parseBitcoinURI(scheme, uri, &rv));
     QVERIFY(rv.address ==
-            QString("nexa:nqtsq5g5afx6leupc52th7k3gf9vc3dxl6zfev63wp0y86n9"));
+            QString("smib:nqtsq5g5afx6leupc52th7k3gf9vc3dxl6zfev639sh5we6n"));
     QVERIFY(rv.amount == 10000LL);
     QVERIFY(rv.label == QString("Wikipedia Example"));
 
     uri.setUrl(QString(
-        "nexa:nqtsq5g5afx6leupc52th7k3gf9vc3dxl6zfev63wp0y86n9?message="
+        "smib:nqtsq5g5afx6leupc52th7k3gf9vc3dxl6zfev639sh5we6n?message="
         "Wikipedia Example Address"));
     QVERIFY(GUIUtil::parseBitcoinURI(scheme, uri, &rv));
     QVERIFY(rv.address ==
-            QString("nexa:nqtsq5g5afx6leupc52th7k3gf9vc3dxl6zfev63wp0y86n9"));
+            QString("smib:nqtsq5g5afx6leupc52th7k3gf9vc3dxl6zfev639sh5we6n"));
     QVERIFY(rv.label == QString());
 
     QVERIFY(GUIUtil::parseBitcoinURI(
-        scheme, "nexa://nqtsq5g5afx6leupc52th7k3gf9vc3dxl6zfev63wp0y86n9?"
+        scheme, "smib://nqtsq5g5afx6leupc52th7k3gf9vc3dxl6zfev639sh5we6n?"
                 "message=Wikipedia Example Address",
         &rv));
     QVERIFY(rv.address ==
-            QString("nexa:nqtsq5g5afx6leupc52th7k3gf9vc3dxl6zfev63wp0y86n9"));
+            QString("smib:nqtsq5g5afx6leupc52th7k3gf9vc3dxl6zfev639sh5we6n"));
     QVERIFY(rv.label == QString());
 
     uri.setUrl(QString(
-        "nexa:nqtsq5g5afx6leupc52th7k3gf9vc3dxl6zfev63wp0y86n9?req-message="
+        "smib:nqtsq5g5afx6leupc52th7k3gf9vc3dxl6zfev639sh5we6n?req-message="
         "Wikipedia Example Address"));
     QVERIFY(GUIUtil::parseBitcoinURI(scheme, uri, &rv));
 
     uri.setUrl(QString(
-        "nexa:nqtsq5g5afx6leupc52th7k3gf9vc3dxl6zfev63wp0y86n9?amount=1,"
+        "smib:nqtsq5g5afx6leupc52th7k3gf9vc3dxl6zfev639sh5we6n?amount=1,"
         "000&label=Wikipedia Example"));
     QVERIFY(!GUIUtil::parseBitcoinURI(scheme, uri, &rv));
 
     uri.setUrl(QString(
-        "nexa:nqtsq5g5afx6leupc52th7k3gf9vc3dxl6zfev63wp0y86n9?amount=1,"
+        "smib:nqtsq5g5afx6leupc52th7k3gf9vc3dxl6zfev639sh5we6n?amount=1,"
         "000.0&label=Wikipedia Example"));
     QVERIFY(!GUIUtil::parseBitcoinURI(scheme, uri, &rv));
 }
@@ -177,10 +177,10 @@ void URITests::uriTestFormatURI() {
     {
         UriTestConfig cfg(true);
         SendCoinsRecipient r;
-        r.address = "nexa:qpm2qsznhks23z7629mms6s4cwef74vcwvy22gdx6a";
+        r.address = "smib:qpm2qsznhks23z7629mms6s4cwef74vcwvy22gdx6a";
         r.message = "test";
         QString uri = GUIUtil::formatBitcoinURI(cfg, r);
-        QVERIFY(uri == "nexa:qpm2qsznhks23z7629mms6s4cwef74vcwvy22gdx6a?"
+        QVERIFY(uri == "smib:qpm2qsznhks23z7629mms6s4cwef74vcwvy22gdx6a?"
                        "message=test");
     }
 
@@ -191,7 +191,7 @@ void URITests::uriTestFormatURI() {
         r.message = "test";
         QString uri = GUIUtil::formatBitcoinURI(cfg, r);
         QVERIFY(uri ==
-                "nexa:175tWpb8K1S7NmH4Zx6rewF9WQrcZv245W?message=test");
+                "smib:175tWpb8K1S7NmH4Zx6rewF9WQrcZv245W?message=test");
     }
 }
 
@@ -200,20 +200,20 @@ void URITests::uriTestScheme() {
         // cashaddr - scheme depends on selected chain params
         UriTestConfig config(true);
         config.SetChainParams(CBaseChainParams::NEXA);
-        QVERIFY("nexa" == GUIUtil::bitcoinURIScheme(config));
+        QVERIFY("smib" == GUIUtil::bitcoinURIScheme(config));
         config.SetChainParams(CBaseChainParams::TESTNET);
-        QVERIFY("nexatest" == GUIUtil::bitcoinURIScheme(config));
+        QVERIFY("smibtest" == GUIUtil::bitcoinURIScheme(config));
         config.SetChainParams(CBaseChainParams::REGTEST);
-        QVERIFY("nexareg" == GUIUtil::bitcoinURIScheme(config));
+        QVERIFY("smibreg" == GUIUtil::bitcoinURIScheme(config));
     }
     {
         // legacy - scheme is "nex" regardless of chain params
         UriTestConfig config(false);
         config.SetChainParams(CBaseChainParams::NEXA);
-        QVERIFY("nexa" == GUIUtil::bitcoinURIScheme(config));
+        QVERIFY("smib" == GUIUtil::bitcoinURIScheme(config));
         config.SetChainParams(CBaseChainParams::TESTNET);
-        QVERIFY("nexa" == GUIUtil::bitcoinURIScheme(config));
+        QVERIFY("smib" == GUIUtil::bitcoinURIScheme(config));
         config.SetChainParams(CBaseChainParams::REGTEST);
-        QVERIFY("nexa" == GUIUtil::bitcoinURIScheme(config));
+        QVERIFY("smib" == GUIUtil::bitcoinURIScheme(config));
     }
 }

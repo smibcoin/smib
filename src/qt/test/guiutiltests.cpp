@@ -49,7 +49,7 @@ void GUIUtilTests::toCurrentEncodingTest() {
     // garbage in, garbage out
     QVERIFY(ToCurrentEncoding("garbage", config) == "garbage");
 
-    QString cashaddr_pubkey = "nexa:qqjk5f068wpfdhmqh5rnrrqkhryl6lacq5tl8m6qg7";
+    QString cashaddr_pubkey = "smib:qqjk5f068wpfdhmqh5rnrrqkhryl6lacq55gygv3cd";
     QString base58_pubkey = "B7run8V4hf1NJ46UUB2WkHXC8aW6NVz1iR";
 
     config.SetCashAddrEncoding(true);

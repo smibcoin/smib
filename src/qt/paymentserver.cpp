@@ -43,7 +43,7 @@ const int NEXA_IPC_CONNECT_TIMEOUT = 1000; // milliseconds
 //
 static QString ipcServerName()
 {
-    QString name("NexaQt");
+    QString name("SMIBQt"); // SMIB (Nexa: "NexaQt"): must differ, or URIs could go to a running Nexa wallet
 
     // Append a simple hash of the datadir
     // Note that GetDataDir(true) returns a different path
@@ -277,7 +277,7 @@ bool PaymentServer::handleURI(const QString &scheme, const QString &s)
     {
         Q_EMIT message(tr("URI handling"),
             tr("URI cannot be parsed! This can be caused by an invalid "
-               "Nexa address or malformed URI parameters."),
+               "SMIB address or malformed URI parameters."),
             CClientUIInterface::ICON_WARNING);
     }
 

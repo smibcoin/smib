@@ -35,12 +35,12 @@ QString BitcoinUnits::name(int unit)
 {
     switch (unit)
     {
-    case NEX:
-        return QString("NEX");
+    case NEX: // SMIB (Nexa: NEX, KEX, MEX)
+        return QString("SMIB");
     case KEX:
-        return QString("KEX");
+        return QString("kSMIB");
     case MEX:
-        return QString("MEX");
+        return QString("MSMIB");
     default:
         return QString("???");
     }
