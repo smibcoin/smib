@@ -1,0 +1,155 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>SMIB: So mote it be</title>
+  <meta name="description" content="SMIB is a fair-launch proof-of-work cryptocurrency mined with the original NexaPow algorithm. No premine. GPU and NexaPow ASIC friendly.">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self'; style-src 'self'; script-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'">
+  <meta name="referrer" content="no-referrer">
+  <meta property="og:title" content="SMIB: So mote it be">
+  <meta property="og:description" content="A fair-launch NexaPow coin. No premine.">
+  <meta property="og:image" content="https://smibcoin.com/img/logo-512.png">
+  <meta name="theme-color" content="#0F1E38">
+  <link rel="icon" href="favicon.ico" sizes="any">
+  <link rel="apple-touch-icon" href="img/apple-touch-icon.png">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+
+<header class="site-header">
+  <div class="wrap">
+    <a class="brand" href="#top"><img src="img/logo-512.png" alt="" width="34" height="34">SMIB</a>
+    <nav class="site-nav" aria-label="Main">
+      <a href="#about">About</a>
+      <a href="#specs">Specs</a>
+      <a href="#fair-launch">Fair launch</a>
+      <a href="#mining">Mining</a>
+      <a href="#wallet">Wallet</a>
+      <a href="#faq">FAQ</a>
+    </nav>
+  </div>
+</header>
+
+<main id="top">
+
+  <div class="hero">
+    <div class="wrap">
+      <div>
+        <p class="eyebrow">Proof of work, true and trusty</p>
+        <h1>So mote it be.<br><span class="gold">SMIB</span></h1>
+        <p class="lead">A fair-launch cryptocurrency mined with the original NexaPow algorithm. No premine, no early miners. Every coin is earned by work.</p>
+        <div class="status"><span class="dot" aria-hidden="true"></span><span><strong>Pre-launch.</strong> The main network launch date will be announced here.</span></div>
+        <div class="buttons">
+          <a class="btn btn-primary" href="#mining">Get ready to mine</a>
+          <a class="btn btn-ghost" href="#specs">See the specs</a>
+        </div>
+      </div>
+      <img class="hero-logo" src="img/logo-512.png" alt="The SMIB mark: a perfect ashlar, a squared stone with a gold S" width="512" height="512">
+    </div>
+  </div>
+
+  <section id="about">
+    <div class="wrap two-col">
+      <div>
+        <h2>The perfect ashlar</h2>
+        <p class="quote">Rough stone, made true by work.</p>
+        <p>"So mote it be" is an old closing phrase meaning "so may it be". SMIB takes its name from it, and its mark from the perfect ashlar: a stone squared and smoothed by patient labour.</p>
+        <p>That is what mining is. Each block is shaped by proof of work, and each one carries its own mark: the NexaPow solution that only real work can produce.</p>
+      </div>
+      <div class="grid">
+        <div class="card"><h3>Mined, not issued</h3><p>No premine and no founder's reward. The genesis block pays nothing.</p></div>
+        <div class="card"><h3>Miner friendly</h3><p>The original NexaPow, so existing GPU rigs and NexaPow ASICs work from day one.</p></div>
+        <div class="card"><h3>Built on Nexa</h3><p>A fork of the proven Nexa full node: 2-minute blocks, tokens, and modern scripting.</p></div>
+      </div>
+    </div>
+  </section>
+
+  <section id="specs">
+    <div class="wrap">
+      <h2>Specifications</h2>
+      <p class="sub">Simple, fixed rules. The economics are the same as Nexa's; the network, genesis and launch rules are SMIB's own.</p>
+      <div class="table-scroll">
+        <table class="specs">
+          <tr><th>Proof of work</th><td>NexaPow (the original algorithm)</td></tr>
+          <tr><th>Block time</th><td>2 minutes on average</td></tr>
+          <tr><th>Block reward</th><td>10,000,000 SMIB, halving every 1,050,000 blocks (about 4 years)</td></tr>
+          <tr><th>Maximum supply</th><td>21 trillion SMIB, 2 decimal places</td></tr>
+          <tr><th>Premine</th><td>None</td></tr>
+          <tr><th>Difficulty</th><td>ASERT, adjusted every block; 2-hour half-life</td></tr>
+          <tr><th>Coinbase maturity</th><td>5,000 blocks (about 7 days)</td></tr>
+          <tr><th>Addresses</th><td><code>smib:</code> (testnet <code>smibtest:</code>)</td></tr>
+          <tr><th>Network ports</th><td>P2P 7328, RPC 7327</td></tr>
+        </table>
+      </div>
+    </div>
+  </section>
+
+  <section id="fair-launch">
+    <div class="wrap">
+      <h2>A fair launch, by design</h2>
+      <p class="sub">On many new coins, the first hours belong to whoever brings the most hashrate while difficulty is still at its minimum. SMIB is built so that doesn't happen.</p>
+      <div class="grid">
+        <div class="card"><h3>Realistic first block</h3><p>Block 1 starts at a real difficulty, not the minimum, so the early chain can't be flooded.</p></div>
+        <div class="card"><h3>No mining early</h3><p>Difficulty follows a launch schedule. Blocks stamped before the launch time are exponentially harder.</p></div>
+        <div class="card"><h3>Fast to settle</h3><p>A 2-hour difficulty half-life follows real hashrate within hours, not days.</p></div>
+        <div class="card"><h3>Verifiable genesis</h3><p>The genesis block is mined hours before launch, and its hash, text and time are published so anyone can check.</p></div>
+      </div>
+    </div>
+  </section>
+
+  <section id="mining">
+    <div class="wrap two-col">
+      <div>
+        <h2>Mining SMIB</h2>
+        <p>If it mines NexaPow, it mines SMIB: GPU miners and NexaPow ASICs such as the DragonBall A21 and the Matchbox. Pools use the same stratum protocol your miner already speaks.</p>
+        <p class="note">Pool addresses will be published here at launch. Until then there is nothing to mine on mainnet.</p>
+      </div>
+      <div>
+        <h3>On launch day</h3>
+        <ol class="steps">
+          <li><strong>Install the SMIB wallet</strong> and make an address (Receive tab). It starts with <code>smib:</code>.</li>
+          <li><strong>Add the SMIB pool</strong> to your miner: <code>stratum+tcp://&lt;pool&gt;:&lt;port&gt;</code></li>
+          <li><strong>Worker name:</strong> your address, a dot, and a rig name, e.g. <code>smib:nq…xyz.rig1</code>. Password blank.</li>
+          <li><strong>Mine.</strong> Rewards are paid to the address in your worker name.</li>
+        </ol>
+      </div>
+    </div>
+  </section>
+
+  <section id="wallet">
+    <div class="wrap">
+      <h2>Wallet</h2>
+      <p class="sub">SMIB-Qt is a full node with a wallet, for Windows and Linux. Downloads will appear here with the launch release, alongside the genesis block hash.</p>
+      <div class="grid">
+        <div class="card"><h3>Windows</h3><p>64-bit installer for Windows 10 and 11. Coming with the launch release.</p></div>
+        <div class="card"><h3>Linux</h3><p>64-bit binaries, or build from source. Coming with the launch release.</p></div>
+        <div class="card"><h3>Keep it safe</h3><p>Encrypt your wallet, back it up off your computer, and never share your passphrase. Nobody can recover it for you.</p></div>
+      </div>
+    </div>
+  </section>
+
+  <section id="faq">
+    <div class="wrap">
+      <h2>Questions</h2>
+      <details><summary>What does SMIB stand for?</summary><p>"So mote it be", an old phrase meaning "so may it be", used as a closing affirmation.</p></details>
+      <details><summary>Is SMIB affiliated with Freemasonry?</summary><p>No. SMIB is an independent project and is not affiliated with, or endorsed by, any Masonic body.</p></details>
+      <details><summary>Was anything premined?</summary><p>No. The genesis block pays nothing, and the launch rules make mining before launch impractical.</p></details>
+      <details><summary>Can I mine with my GPU or my Nexa ASIC?</summary><p>Yes. SMIB uses the original NexaPow, the same algorithm those miners already run. Point them at a SMIB pool with a <code>smib:</code> address.</p></details>
+      <details><summary>How is SMIB related to Nexa?</summary><p>SMIB is a fork of the open-source Nexa full node. It has its own network, genesis block and launch rules; SMIB and Nexa coins are separate.</p></details>
+      <details><summary>When is the launch?</summary><p>The date will be announced on this site. Launch day brings the wallet downloads, the genesis hash and the pool addresses.</p></details>
+    </div>
+  </section>
+
+</main>
+
+<footer class="site-footer">
+  <div class="wrap">
+    <div class="motto">So mote it be.</div>
+    <div>Bug reports: <a href="mailto:bugs@smibcoin.com">bugs@smibcoin.com</a> · Security: <a href="mailto:security@smibcoin.com">security@smibcoin.com</a></div>
+    <div>SMIB is open-source software built on the Nexa full node, MIT license. Not affiliated with, or endorsed by, any Masonic body. Nothing on this site is financial advice.</div>
+  </div>
+</footer>
+
+</body>
+</html>

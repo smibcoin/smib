@@ -1,0 +1,114 @@
+/* smibcoin.com: plain CSS, no external fonts or scripts. Brand: navy + gold "perfect ashlar". */
+:root {
+  --bg: #0F1E38;
+  --bg-2: #142849;
+  --panel: #18305A;
+  --navy: #1F3A6B;
+  --navy-2: #2C5395;
+  --gold: #C9A227;
+  --gold-soft: #E3C866;
+  --text: #E8ECF4;
+  --muted: #A9B6CE;
+  --line: rgba(201, 162, 39, 0.28);
+  --radius: 10px;
+  --serif: "Iowan Old Style", "Palatino Linotype", Palatino, Georgia, "Times New Roman", serif;
+  --sans: system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  --mono: ui-monospace, "Cascadia Mono", Consolas, "Liberation Mono", monospace;
+}
+
+* { box-sizing: border-box; }
+html { scroll-behavior: smooth; }
+body {
+  margin: 0;
+  background: var(--bg);
+  color: var(--text);
+  font: 17px/1.6 var(--sans);
+  -webkit-text-size-adjust: 100%;
+}
+img { max-width: 100%; height: auto; display: block; }
+a { color: var(--gold-soft); text-underline-offset: 3px; }
+a:hover { color: #fff; }
+code { font: 0.9em var(--mono); background: rgba(255,255,255,0.07); padding: 0.1em 0.35em; border-radius: 4px; overflow-wrap: anywhere; }
+
+.wrap { max-width: 1040px; margin: 0 auto; padding: 0 20px; }
+
+/* Header */
+.site-header { border-bottom: 1px solid var(--line); background: rgba(15, 30, 56, 0.92); position: sticky; top: 0; z-index: 10; backdrop-filter: blur(6px); }
+.site-header .wrap { display: flex; align-items: center; justify-content: space-between; gap: 16px; min-height: 60px; flex-wrap: wrap; }
+.brand { display: flex; align-items: center; gap: 10px; color: var(--text); text-decoration: none; font: 700 1.25rem var(--serif); letter-spacing: 0.06em; }
+.brand img { width: 34px; height: 34px; }
+.site-nav { display: flex; gap: 18px; flex-wrap: wrap; }
+.site-nav a { color: var(--muted); text-decoration: none; font-size: 0.95rem; }
+.site-nav a:hover { color: var(--gold-soft); }
+
+/* Hero */
+.hero { padding: 72px 0 56px; background: radial-gradient(ellipse at 70% 20%, var(--bg-2), var(--bg) 70%); }
+.hero .wrap { display: grid; grid-template-columns: 1.3fr 1fr; gap: 40px; align-items: center; }
+.eyebrow { color: var(--gold); font: 600 0.85rem var(--sans); letter-spacing: 0.18em; text-transform: uppercase; margin: 0 0 12px; }
+h1, h2, h3 { font-family: var(--serif); line-height: 1.2; }
+h1 { font-size: clamp(2.4rem, 6vw, 3.8rem); margin: 0 0 14px; letter-spacing: 0.01em; }
+h1 .gold { color: var(--gold); }
+.lead { font-size: 1.15rem; color: var(--muted); max-width: 34em; margin: 0 0 24px; }
+.hero-logo { max-width: 340px; justify-self: center; filter: drop-shadow(0 18px 40px rgba(0,0,0,0.45)); }
+
+.status { display: inline-flex; align-items: center; gap: 10px; border: 1px solid var(--line); background: rgba(201,162,39,0.08); padding: 8px 14px; border-radius: 999px; font-size: 0.95rem; margin-bottom: 26px; }
+.status .dot { width: 9px; height: 9px; border-radius: 50%; background: var(--gold); box-shadow: 0 0 0 4px rgba(201,162,39,0.18); flex: none; }
+
+.buttons { display: flex; gap: 12px; flex-wrap: wrap; }
+.btn { display: inline-block; padding: 11px 20px; border-radius: 8px; font-weight: 600; text-decoration: none; border: 1px solid var(--gold); }
+.btn-primary { background: var(--gold); color: #1A1A1A; }
+.btn-primary:hover { background: var(--gold-soft); color: #1A1A1A; }
+.btn-ghost { color: var(--gold-soft); }
+.btn-ghost:hover { background: rgba(201,162,39,0.12); color: #fff; }
+
+/* Sections */
+section { padding: 64px 0; border-top: 1px solid rgba(255,255,255,0.06); scroll-margin-top: 60px; }
+section:nth-of-type(even) { background: var(--bg-2); }
+h2 { font-size: clamp(1.7rem, 4vw, 2.3rem); margin: 0 0 8px; }
+h2 + .sub { color: var(--muted); margin: 0 0 32px; max-width: 42em; }
+h3 { font-size: 1.25rem; margin: 0 0 8px; color: var(--gold-soft); }
+
+.grid { display: grid; gap: 18px; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); }
+.card { background: var(--panel); border: 1px solid rgba(255,255,255,0.07); border-top: 3px solid var(--gold); border-radius: var(--radius); padding: 22px; }
+.card p { margin: 0; color: var(--muted); }
+
+.specs { width: 100%; border-collapse: collapse; background: var(--panel); border-radius: var(--radius); overflow: hidden; }
+.specs th, .specs td { text-align: left; padding: 13px 18px; border-bottom: 1px solid rgba(255,255,255,0.07); vertical-align: top; }
+.specs th { width: 38%; color: var(--muted); font-weight: 500; }
+.specs tr:last-child th, .specs tr:last-child td { border-bottom: 0; }
+.table-scroll { overflow-x: auto; }
+
+.two-col { display: grid; grid-template-columns: 1fr 1fr; gap: 36px; align-items: start; }
+.steps { counter-reset: step; list-style: none; padding: 0; margin: 0; }
+.steps li { counter-increment: step; position: relative; padding: 0 0 18px 46px; color: var(--muted); }
+.steps li strong { color: var(--text); }
+.steps li::before { content: counter(step); position: absolute; left: 0; top: 0; width: 30px; height: 30px; border-radius: 50%; background: var(--navy-2); border: 1px solid var(--gold); color: var(--gold-soft); font: 700 0.9rem/28px var(--sans); text-align: center; }
+
+.note { border-left: 3px solid var(--gold); background: rgba(201,162,39,0.07); padding: 12px 16px; border-radius: 0 8px 8px 0; color: var(--muted); }
+
+.quote { font: italic 1.35rem/1.5 var(--serif); color: var(--gold-soft); margin: 0 0 18px; }
+
+details { background: var(--panel); border-radius: var(--radius); padding: 14px 18px; margin-bottom: 10px; border: 1px solid rgba(255,255,255,0.06); }
+summary { cursor: pointer; font-weight: 600; }
+details p { color: var(--muted); margin: 10px 0 0; }
+
+/* Footer */
+.site-footer { border-top: 1px solid var(--line); padding: 36px 0; color: var(--muted); font-size: 0.9rem; }
+.site-footer .wrap { display: grid; gap: 8px; }
+.site-footer .motto { font: italic 1.1rem var(--serif); color: var(--gold); }
+
+/* Phones */
+@media (max-width: 760px) {
+  body { font-size: 16px; }
+  .wrap { padding: 0 16px; }
+  .hero { padding: 40px 0; }
+  .hero .wrap, .two-col { grid-template-columns: 1fr; }
+  .hero-logo { max-width: 200px; order: -1; }
+  section { padding: 44px 0; scroll-margin-top: 92px; }
+  .site-nav { gap: 12px; }
+  .site-header .wrap { padding-top: 8px; padding-bottom: 8px; }
+  .specs th { width: auto; }
+  .specs th, .specs td { display: block; padding: 4px 14px; border: 0; }
+  .specs th { padding-top: 12px; }
+  .specs td { padding-bottom: 12px; border-bottom: 1px solid rgba(255,255,255,0.07); }
+}
