@@ -104,7 +104,7 @@ text, g, nonce, hsh, t, abits = sys.argv[1:7]
 path = "src/chainparams.cpp"
 src = open(path).read()
 start = src.index("class CNexaParams")
-end = src.index("\nclass ", start + 10)
+end = src.index("\n};\n", start) + 4  # end of the class (it is the last one in the file)
 sec = src[start:end]
 def utc(x):
     return datetime.datetime.fromtimestamp(int(x), datetime.timezone.utc).strftime("%Y-%m-%d %H:%M UTC")
@@ -129,13 +129,19 @@ sec = sub(r'// !!! PLACEHOLDER[^\n]*\n(\s*)consensus\.asertAnchorTime = \d+;[^\n
           'consensus.asertAnchorTime = %s; // %s' % (t, utc(t)), sec, "asertAnchorTime")
 sec = sub(r'// SMIB genesis nonce, mined [^\n]*', '// SMIB genesis nonce, mined %s (Nexa\'s was 03001700)' % utc(g)[:10], sec, "nonce comment")
 if abits:
-    sec = sub(r'consensus\.asertAnchorBits = 0x[0-9a-fA-F]+;', 'consensus.asertAnchorBits = %s;' % abits.lower(), sec, "asertAnchorBits")
+    def target(c):
+        e, m = c >> 24, c & 0x7fffff
+        return m << (8 * (e - 3)) if e > 3 else m >> (8 * (3 - e))
+    diff = target(0x1d00ffff) / target(int(abits, 16))
+    sec = sub(r'consensus\.asertAnchorBits = 0x[0-9a-fA-F]+;[^\n]*',
+              'consensus.asertAnchorBits = %s; // difficulty %.1f (set by launch.sh; ~%.1f GH/s at 2-min blocks)'
+              % (abits.lower(), diff, diff * 2**32 / 120 / 1e9), sec, "asertAnchorBits")
 open(path, "w").write(src[:start] + sec + src[end:])
 print("edited: nonce, genesis text/time, genesis hash, checkpoint time, asertAnchorTime" + (", asertAnchorBits" if abits else ""))
 PYEOF
 git --no-pager diff --stat
 git --no-pager diff src/chainparams.cpp | grep -E '^[-+] ' | sed 's/^/    /'
-ABITS_NOW=$(sed -n '/class CNexaParams/,/^class /p' src/chainparams.cpp | grep -oE 'asertAnchorBits = 0x[0-9a-fA-F]+' | head -1 | sed 's/.*= 0x//')
+ABITS_NOW=$(sed -n '/class CNexaParams/,/^};/p' src/chainparams.cpp | grep -oE 'asertAnchorBits = 0x[0-9a-fA-F]+' | head -1 | sed 's/.*= 0x//')
 
 # ---------------------------------------------------------------- 5. rebuild
 step "5. rebuild"
