@@ -6,7 +6,9 @@
 
 #include <QApplication>
 #include <QColor>
+#include <QImage>
 #include <QPalette>
+#include <QPixmap>
 #include <QRegularExpression>
 #include <QStyle>
 #include <QStyleFactory>
@@ -188,6 +190,20 @@ void Apply(QApplication &app, bool enable)
 }
 
 bool Active() { return g_active; }
+
+QIcon GoldIcon(const QString &path)
+{
+    QImage img = QImage(path).convertToFormat(QImage::Format_ARGB32);
+    const QColor gold(GOLD);
+    for (int y = 0; y < img.height(); ++y)
+        for (int x = 0; x < img.width(); ++x)
+            img.setPixel(x, y, qRgba(gold.red(), gold.green(), gold.blue(), qAlpha(img.pixel(x, y))));
+    const QPixmap pm = QPixmap::fromImage(img);
+    QIcon icon;
+    icon.addPixmap(pm, QIcon::Normal);
+    icon.addPixmap(pm, QIcon::Disabled);
+    return icon;
+}
 QString ErrorColor() { return g_active ? "#FF7B7B" : "#800000"; }
 QString OkColor() { return g_active ? "#6FCF97" : "green"; }
 QString AccentColor() { return g_active ? GOLD_SOFT : "#006060"; }

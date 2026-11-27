@@ -7,6 +7,7 @@
 
 #include "guiutil.h"
 #include "main.h"
+#include "smibtheme.h"
 
 #include <QPropertyAnimation>
 #include <QResizeEvent>
@@ -15,6 +16,8 @@ ModalOverlay::ModalOverlay(QWidget *parent)
     : QWidget(parent), ui(new Ui::ModalOverlay), bestBlockHeight(0), layerIsVisible(false), userClosed(false)
 {
     ui->setupUi(this);
+    if (SmibTheme::Active()) // the black warning triangle is hard to see on the navy card
+        ui->warningIcon->setIcon(SmibTheme::GoldIcon(":/icons/warning"));
     connect(ui->closeButton, SIGNAL(clicked()), this, SLOT(closeClicked()));
     if (parent)
     {

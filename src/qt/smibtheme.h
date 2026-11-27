@@ -5,6 +5,7 @@
 #ifndef SMIB_QT_SMIBTHEME_H
 #define SMIB_QT_SMIBTHEME_H
 
+#include <QIcon>
 #include <QString>
 
 class QApplication;
@@ -17,6 +18,8 @@ namespace SmibTheme
 void Apply(QApplication &app, bool enable);
 /** Whether the theme is on (for the few places that pick their own text colours). */
 bool Active();
+/** The image at `path` tinted gold (also for the disabled state, so a disabled button doesn't grey it). */
+QIcon GoldIcon(const QString &path);
 
 /** Text colours that stay readable on the navy background when the theme is on, and are the
  *  original colours when it is off. */
