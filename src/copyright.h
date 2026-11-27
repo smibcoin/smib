@@ -10,7 +10,12 @@
 
 std::string LicenseInfo()
 {
-    return FormatParagraph(strprintf(_("Copyright (C) 2015-%i The Bitcoin Unlimited Developers"), COPYRIGHT_YEAR)) +
+    // SMIB: where to find the project and report problems (shown in -help/-version and the wallet's About box)
+    return FormatParagraph("SMIB: https://smibcoin.com") + "\n" +
+           FormatParagraph("Bug reports: bugs@smibcoin.com   Security problems (please report privately): "
+                           "security@smibcoin.com") +
+           "\n\n" +
+           FormatParagraph(strprintf(_("Copyright (C) 2015-%i The Bitcoin Unlimited Developers"), COPYRIGHT_YEAR)) +
            "\n\n" +
            FormatParagraph(strprintf(_("Portions Copyright (C) 2009-%i The Bitcoin Core Developers"), COPYRIGHT_YEAR)) +
            "\n\n" +

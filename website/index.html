@@ -27,6 +27,7 @@
       <a href="#mining">Mining</a>
       <a href="#wallet">Wallet</a>
       <a href="#faq">FAQ</a>
+      <!--L:nav--><!--/L:nav-->
     </nav>
   </div>
 </header>
@@ -39,7 +40,7 @@
         <p class="eyebrow">Proof of work, true and trusty</p>
         <h1>So mote it be.<br><span class="gold">SMIB</span></h1>
         <p class="lead">A fair-launch cryptocurrency mined with the original NexaPow algorithm. No premine, no early miners. Every coin is earned by work.</p>
-        <div class="status"><span class="dot" aria-hidden="true"></span><span><strong>Pre-launch.</strong> The main network launch date will be announced here.</span></div>
+        <!--L:status--><div class="status"><span class="dot" aria-hidden="true"></span><span><strong>Pre-launch.</strong> The main network launch date will be announced here.</span></div><!--/L:status-->
         <div class="buttons">
           <a class="btn btn-primary" href="#mining">Get ready to mine</a>
           <a class="btn btn-ghost" href="#specs">See the specs</a>
@@ -103,13 +104,13 @@
       <div>
         <h2>Mining SMIB</h2>
         <p>If it mines NexaPow, it mines SMIB: GPU miners and NexaPow ASICs such as the DragonBall A21 and the Matchbox. Pools use the same stratum protocol your miner already speaks.</p>
-        <p class="note">Pool addresses will be published here at launch. Until then there is nothing to mine on mainnet.</p>
+        <!--L:pool--><p class="note">Pool addresses will be published here at launch. Until then there is nothing to mine on mainnet.</p><!--/L:pool-->
       </div>
       <div>
         <h3>On launch day</h3>
         <ol class="steps">
           <li><strong>Install the SMIB wallet</strong> and make an address (Receive tab). It starts with <code>smib:</code>.</li>
-          <li><strong>Add the SMIB pool</strong> to your miner: <code>stratum+tcp://&lt;pool&gt;:&lt;port&gt;</code></li>
+          <!--L:poolstep--><li><strong>Add the SMIB pool</strong> to your miner: <code>stratum+tcp://&lt;pool&gt;:&lt;port&gt;</code></li><!--/L:poolstep-->
           <li><strong>Worker name:</strong> your address, a dot, and a rig name, e.g. <code>smib:nq…xyz.rig1</code>. Password blank.</li>
           <li><strong>Mine.</strong> Rewards are paid to the address in your worker name.</li>
         </ol>
@@ -120,12 +121,12 @@
   <section id="wallet">
     <div class="wrap">
       <h2>Wallet</h2>
-      <p class="sub">SMIB-Qt is a full node with a wallet, for Windows and Linux. Downloads will appear here with the launch release, alongside the genesis block hash.</p>
+      <!--L:wallet--><p class="sub">SMIB-Qt is a full node with a wallet, for Windows and Linux. Downloads will appear here with the launch release, alongside the genesis block hash.</p>
       <div class="grid">
         <div class="card"><h3>Windows</h3><p>64-bit installer for Windows 10 and 11. Coming with the launch release.</p></div>
         <div class="card"><h3>Linux</h3><p>64-bit binaries, or build from source. Coming with the launch release.</p></div>
         <div class="card"><h3>Keep it safe</h3><p>Encrypt your wallet, back it up off your computer, and never share your passphrase. Nobody can recover it for you.</p></div>
-      </div>
+      </div><!--/L:wallet-->
     </div>
   </section>
 
@@ -137,7 +138,7 @@
       <details><summary>Was anything premined?</summary><p>No. The genesis block pays nothing, and the launch rules make mining before launch impractical.</p></details>
       <details><summary>Can I mine with my GPU or my Nexa ASIC?</summary><p>Yes. SMIB uses the original NexaPow, the same algorithm those miners already run. Point them at a SMIB pool with a <code>smib:</code> address.</p></details>
       <details><summary>How is SMIB related to Nexa?</summary><p>SMIB is a fork of the open-source Nexa full node. It has its own network, genesis block and launch rules; SMIB and Nexa coins are separate.</p></details>
-      <details><summary>When is the launch?</summary><p>The date will be announced on this site. Launch day brings the wallet downloads, the genesis hash and the pool addresses.</p></details>
+      <!--L:faqlaunch--><details><summary>When is the launch?</summary><p>The date will be announced on this site. Launch day brings the wallet downloads, the genesis hash and the pool addresses.</p></details><!--/L:faqlaunch-->
     </div>
   </section>
 

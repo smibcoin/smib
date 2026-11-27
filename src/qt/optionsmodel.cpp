@@ -68,10 +68,15 @@ void OptionsModel::Init(bool resetSettings)
         settings.setValue("nDisplayUnit", BitcoinUnits::NEX);
     nDisplayUnit = settings.value("nDisplayUnit").toInt();
 
-    // SMIB: no block explorer yet, so no default (Nexa: https://explorer.nexa.org/tx/%s and /token/%s, which would
-    // send SMIB transaction ids to Nexa's explorer). Set these to the SMIB explorer once it exists.
-    if (!settings.contains("strThirdPartyTxUrls"))
-        settings.setValue("strThirdPartyTxUrls", "");
+    // SMIB: the wallet's "show in block explorer" link (Nexa: https://explorer.nexa.org/tx/%s, which would send SMIB
+    // transaction ids to Nexa's explorer). SMIB_EXPLORER_TX_URL is empty until the SMIB explorer is public; then set it
+    // to "https://explorer.smibcoin.com/tx/%s". The default is applied to every wallet whose setting is still the
+    // previous default, so the switch reaches existing installs, but a URL the user typed themselves is never replaced.
+    static const char *const SMIB_EXPLORER_TX_URL = "";
+    const QString lastDefault = settings.value("strThirdPartyTxUrlsDefault", "").toString();
+    if (!settings.contains("strThirdPartyTxUrls") || settings.value("strThirdPartyTxUrls").toString() == lastDefault)
+        settings.setValue("strThirdPartyTxUrls", SMIB_EXPLORER_TX_URL);
+    settings.setValue("strThirdPartyTxUrlsDefault", SMIB_EXPLORER_TX_URL);
     strThirdPartyTxUrls = settings.value("strThirdPartyTxUrls", "").toString();
 
     if (!settings.contains("strThirdPartyTokenUrls"))
