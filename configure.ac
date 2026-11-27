@@ -19,9 +19,8 @@ define(_COPYRIGHT_YEAR, 2026)
 define(_COPYRIGHT_HOLDERS,[The %s developers])
 define(_COPYRIGHT_HOLDERS_SUBSTITUTION,[Bitcoin Bitcoin XT and Bitcoin Unlimited])
 dnl SMIB: package name "SMIB" (Nexa: "Nexa"); tarname "nexa" unchanged.
-dnl SMIB: bug-report contact is a PLACEHOLDER (".invalid" can never exist) until the owner creates a SMIB email.
-dnl       (Nexa: https://gitlab.com/nexa/nexa/issues). See CLAUDE.md Next steps.
-AC_INIT([SMIB],m4_join([.],_CLIENT_VERSION_MAJOR,_CLIENT_VERSION_MINOR,_CLIENT_VERSION_REVISION,_CLIENT_VERSION_BUILD)m4_if(_CLIENT_VERSION_RC, [0], [], [rc]_CLIENT_VERSION_RC),[bugs@smib.invalid],[nexa])
+dnl SMIB: bug-report contact bugs@smibcoin.com (forwards to the project inbox). Nexa: https://gitlab.com/nexa/nexa/issues
+AC_INIT([SMIB],m4_join([.],_CLIENT_VERSION_MAJOR,_CLIENT_VERSION_MINOR,_CLIENT_VERSION_REVISION,_CLIENT_VERSION_BUILD)m4_if(_CLIENT_VERSION_RC, [0], [], [rc]_CLIENT_VERSION_RC),[bugs@smibcoin.com],[nexa])
 AC_CONFIG_SRCDIR([src/main.cpp])
 AC_CONFIG_HEADERS([src/config/nexa-config.h])
 AC_CONFIG_AUX_DIR([build-aux])
