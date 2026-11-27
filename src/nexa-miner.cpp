@@ -112,8 +112,8 @@ public:
                   "sleep and poll every <duration> seconds until difficulty drops below this threshold. Value must be "
                   "a float or integer"))
             .addArg("address=<string>", ::AllowedArgs::requiredStr,
-                _("The address to send the newly generated nexa to. If omitted, will default to an address in the "
-                  "nexa daemon's wallet."))
+                _("The address to send the newly generated SMIB to. If omitted, will default to an address in the "
+                  "smibd wallet."))
             .addArg("name=<string>", ::AllowedArgs::requiredStr,
                 _("Name for this mining machine for statistics tracking in the full node"))
             .addArg("deterministic[=boolean]", ::AllowedArgs::optionalBool,

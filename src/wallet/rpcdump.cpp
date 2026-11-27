@@ -750,11 +750,11 @@ UniValue dumpprivkey(const UniValue &params, bool fHelp)
         return NullUniValue;
 
     if (fHelp || params.size() != 1)
-        throw runtime_error("dumpprivkey \"nexaaddress\"\n"
-                            "\nReveals the private key corresponding to 'nexaaddress'.\n"
+        throw runtime_error("dumpprivkey \"smibaddress\"\n"
+                            "\nReveals the private key corresponding to 'smibaddress'.\n"
                             "Then the importprivkey can be used with this output\n"
                             "\nArguments:\n"
-                            "1. \"nexaaddress\"   (string, required) The nexa address for the private key\n"
+                            "1. \"smibaddress\"   (string, required) The SMIB address for the private key\n"
                             "\nResult:\n"
                             "\"key\"                (string) The private key\n"
                             "\nExamples:\n" +

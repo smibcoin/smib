@@ -256,8 +256,8 @@ UniValue expedited(const UniValue &params, bool fHelp)
                             "getpeerinfo for nodes)\n"
                             "3. \"on | off\"     (string, required) Turn expedited service on or off\n"
                             "\nExamples:\n" +
-                            HelpExampleCli("expedited", "block \"192.168.0.6:7228\" on") +
-                            HelpExampleRpc("expedited", "\"block\", \"192.168.0.6:7228\", \"on\""));
+                            HelpExampleCli("expedited", "block \"192.168.0.6:7328\" on") +
+                            HelpExampleRpc("expedited", "\"block\", \"192.168.0.6:7328\", \"on\""));
 
     std::string obj = params[0].get_str();
     std::string strNode = params[1].get_str();
@@ -304,8 +304,8 @@ UniValue pushtx(const UniValue &params, bool fHelp)
                             "\nArguments:\n"
                             "1. \"node\"     (string, required) The node (see getpeerinfo for nodes)\n"
                             "\nExamples:\n" +
-                            HelpExampleCli("pushtx", "\"192.168.0.6:7228\" ") +
-                            HelpExampleRpc("pushtx", "\"192.168.0.6:7228\", "));
+                            HelpExampleCli("pushtx", "\"192.168.0.6:7328\" ") +
+                            HelpExampleRpc("pushtx", "\"192.168.0.6:7328\", "));
 
     string strNode = params[0].get_str();
 
@@ -1275,8 +1275,8 @@ UniValue getminingcandidate(const UniValue &params, bool fHelp)
             "3. \"name\"      (string, optional) The identity of the mining node (for statistics).\n"
             "                                     Default: all unnamed nodes are counted as 1 node\n" +
             HelpExampleCli("getminingcandidate", "") + HelpExampleCli("getminingcandidate", "1000") +
-            HelpExampleCli("getminingcandidate", "1000 nexa:qq9rw090p2eu9drv6ptztwx4ghpftwfa0gyqvlvx2q") +
-            HelpExampleCli("getminingcandidate", "null nexa:qq9rw090p2eu9drv6ptztwx4ghpftwfa0gyqvlvx2q") +
+            HelpExampleCli("getminingcandidate", "1000 smib:qq9rw090p2eu9drv6ptztwx4ghpftwfa0gyqvlvx2q") +
+            HelpExampleCli("getminingcandidate", "null smib:qq9rw090p2eu9drv6ptztwx4ghpftwfa0gyqvlvx2q") +
             HelpExampleCli("getminingcandidate", "null null miner1"));
     }
 

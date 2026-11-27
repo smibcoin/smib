@@ -657,10 +657,10 @@ fs::path static StartupShortcutPath()
 {
     std::string chain = ChainNameFromCommandLine();
     if (chain == CBaseChainParams::NEXA)
-        return GetSpecialFolderPath(CSIDL_STARTUP) / "Nexa.lnk";
+        return GetSpecialFolderPath(CSIDL_STARTUP) / "SMIB.lnk"; // SMIB (Nexa: "Nexa.lnk"; must differ so a Nexa wallet's autostart is untouched)
     if (chain == CBaseChainParams::TESTNET) // Remove this special case when CBaseChainParams::TESTNET = "testnet4"
-        return GetSpecialFolderPath(CSIDL_STARTUP) / "Nexa (testnet).lnk";
-    return GetSpecialFolderPath(CSIDL_STARTUP) / strprintf("Nexa (%s).lnk", chain);
+        return GetSpecialFolderPath(CSIDL_STARTUP) / "SMIB (testnet).lnk";
+    return GetSpecialFolderPath(CSIDL_STARTUP) / strprintf("SMIB (%s).lnk", chain);
 }
 
 bool GetStartOnSystemStartup()
@@ -757,8 +757,8 @@ fs::path static GetAutostartFilePath()
 {
     std::string chain = ChainNameFromCommandLine();
     if (chain == CBaseChainParams::NEXA)
-        return GetAutostartDir() / "Nexa.desktop";
-    return GetAutostartDir() / strprintf("Nexa-%s.lnk", chain);
+        return GetAutostartDir() / "SMIB.desktop"; // SMIB (Nexa: "Nexa.desktop")
+    return GetAutostartDir() / strprintf("SMIB-%s.desktop", chain);
 }
 
 bool GetStartOnSystemStartup()
@@ -796,13 +796,13 @@ bool SetStartOnSystemStartup(bool fAutoStart)
         if (!optionFile.good())
             return false;
         std::string chain = ChainNameFromCommandLine();
-        // Write a Nexa.desktop file to the autostart directory:
+        // Write a SMIB.desktop file to the autostart directory:
         optionFile << "[Desktop Entry]\n";
         optionFile << "Type=Application\n";
         if (chain == CBaseChainParams::NEXA)
-            optionFile << "Name=Nexa\n";
+            optionFile << "Name=SMIB\n";
         else
-            optionFile << strprintf("Name=Nexa (%s)\n", chain);
+            optionFile << strprintf("Name=SMIB (%s)\n", chain);
         optionFile << "Exec=" << pszExePath
                    << strprintf(" -min -testnet=%d -regtest=%d\n", GetBoolArg("-testnet", false),
                           GetBoolArg("-regtest", false));

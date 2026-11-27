@@ -1060,44 +1060,44 @@ extern UniValue token(const UniValue &params, bool fHelp)
             "\nExamples:\n"
             "\nGet token info\n" +
             HelpExampleCli("token", "info") +
-            HelpExampleCli("token", "info nexa:nqtsq5g59472zwd85c2esgslh6wh025r0x43ttlv2xy98jd0") +
+            HelpExampleCli("token", "info smib:nqtsq5g59472zwd85c2esgslh6wh025r0x43ttlv2xy98jd0") +
             "\nCreate a new token\n" + HelpExampleCli("token", "new APPL apple") +
-            HelpExampleCli("token", "new nexa:nqtsq5g59472zwd85c2esgslh6wh025r0x43ttlv2xy98jd0 ORNGE orange") +
-            HelpExampleCli("token", "new nexa:nqtsq5g5ltvwgj6ga6vlyxcay22uh2m8zy0rxzp8sf884gp9 GRP grape "
-                                    "http://nexa.org "
+            HelpExampleCli("token", "new smib:nqtsq5g59472zwd85c2esgslh6wh025r0x43ttlv2xy98jd0 ORNGE orange") +
+            HelpExampleCli("token", "new smib:nqtsq5g5ltvwgj6ga6vlyxcay22uh2m8zy0rxzp8sf884gp9 GRP grape "
+                                    "https://smibcoin.com "
                                     "1296fdd732e34fa750256095bb68dcd78091c49ab9382a35dce89ea15e055a63") +
             "\nMint tokens\n" +
-            HelpExampleCli("token", "mint nexa:tpyte9hwr6ew0agt67a0y2fnnccc0d8r62lwryq44rfhzmv7ngqqqza82qdum "
-                                    "nexa:nqtsq5g553andqv5p33ylx7xyr76vu0mh56x5nlylhfzcyj2 30000") +
+            HelpExampleCli("token", "mint smib:tpyte9hwr6ew0agt67a0y2fnnccc0d8r62lwryq44rfhzmv7ngqqqza82qdum "
+                                    "smib:nqtsq5g553andqv5p33ylx7xyr76vu0mh56x5nlylhfzcyj2 30000") +
             "\nMelt tokens\n" +
-            HelpExampleCli("token", "mint nexa:tpyte9hwr6ew0agt67a0y2fnnccc0d8r62lwryq44rfhzmv7ngqqqza82qdum 500") +
+            HelpExampleCli("token", "mint smib:tpyte9hwr6ew0agt67a0y2fnnccc0d8r62lwryq44rfhzmv7ngqqqza82qdum 500") +
             "\nGet wallet token balances\n" + HelpExampleCli("token", "balance") +
-            HelpExampleCli("token", "balance nexa:tpyte9hwr6ew0agt67a0y2fnnccc0d8r62lwryq44rfhzmv7ngqqqza82qdum") +
-            HelpExampleCli("token", "balance nexa:tpyte9hwr6ew0agt67a0y2fnnccc0d8r62lwryq44rfhzmv7ngqqqza82qdum "
-                                    "nexa:nqtsq5g553andqv5p33ylx7xyr76vu0mh56x5nlylhfzcyj2") +
+            HelpExampleCli("token", "balance smib:tpyte9hwr6ew0agt67a0y2fnnccc0d8r62lwryq44rfhzmv7ngqqqza82qdum") +
+            HelpExampleCli("token", "balance smib:tpyte9hwr6ew0agt67a0y2fnnccc0d8r62lwryq44rfhzmv7ngqqqza82qdum "
+                                    "smib:nqtsq5g553andqv5p33ylx7xyr76vu0mh56x5nlylhfzcyj2") +
             "\nSend tokens\n" +
-            HelpExampleCli("token", "send nexa:tpyte9hwr6ew0agt67a0y2fnnccc0d8r62lwryq44rfhzmv7ngqqqza82qdum "
-                                    "nexa:nqtsq5g5swutfrulf565c6v42rk36gk9w9r8lwymly8ju76c 150") +
-            HelpExampleCli("token", "send nexa:tpyte9hwr6ew0agt67a0y2fnnccc0d8r62lwryq44rfhzmv7ngqqqza82qdum "
-                                    "nexa:nqtsq5g5swutfrulf565c6v42rk36gk9w9r8lwymly8ju76c 100 "
-                                    "nexa:nqtsq5g563td29kuumldxk0u6lsfrjyapxth5jqwmyepjmlw 300") +
+            HelpExampleCli("token", "send smib:tpyte9hwr6ew0agt67a0y2fnnccc0d8r62lwryq44rfhzmv7ngqqqza82qdum "
+                                    "smib:nqtsq5g5swutfrulf565c6v42rk36gk9w9r8lwymly8ju76c 150") +
+            HelpExampleCli("token", "send smib:tpyte9hwr6ew0agt67a0y2fnnccc0d8r62lwryq44rfhzmv7ngqqqza82qdum "
+                                    "smib:nqtsq5g5swutfrulf565c6v42rk36gk9w9r8lwymly8ju76c 100 "
+                                    "smib:nqtsq5g563td29kuumldxk0u6lsfrjyapxth5jqwmyepjmlw 300") +
             "\nMake new authority\n" +
             HelpExampleCli("token",
-                "authority create nexa:tpyte9hwr6ew0agt67a0y2fnnccc0d8r62lwryq44rfhzmv7ngqqqza82qdu0 "
-                "nexa:nqtsq5g5t8hqv7gflfp3gshvck0srh2a0ktd53kzc97c26w0 mint melt nochild rescript") +
+                "authority create smib:tpyte9hwr6ew0agt67a0y2fnnccc0d8r62lwryq44rfhzmv7ngqqqza82qdu0 "
+                "smib:nqtsq5g5t8hqv7gflfp3gshvck0srh2a0ktd53kzc97c26w0 mint melt nochild rescript") +
             "\nMake new authority\n" +
             HelpExampleCli(
-                "token", "authority count nexa:tpyte9hwr6ew0agt67a0y2fnnccc0d8r62lwryq44rfhzmv7ngqqqza82qdu0") +
+                "token", "authority count smib:tpyte9hwr6ew0agt67a0y2fnnccc0d8r62lwryq44rfhzmv7ngqqqza82qdu0") +
             "\nMake subgroups\n " +
             HelpExampleCli(
-                "token", "subgroup nexa:tpyte9hwr6ew0agt67a0y2fnnccc0d8r62lwryq44rfhzmv7ngqqqza82qdum data1") +
+                "token", "subgroup smib:tpyte9hwr6ew0agt67a0y2fnnccc0d8r62lwryq44rfhzmv7ngqqqza82qdum data1") +
             "\nAdd token tracker\n " +
-            HelpExampleCli("token", "tracker add nexa:tpyte9hwr6ew0agt67a0y2fnnccc0d8r62lwryq44rfhzmv7ngqqqza82qdum") +
+            HelpExampleCli("token", "tracker add smib:tpyte9hwr6ew0agt67a0y2fnnccc0d8r62lwryq44rfhzmv7ngqqqza82qdum") +
             "\nRemove token tracker\n " +
             HelpExampleCli(
-                "token", "tracker remove nexa:tpyte9hwr6ew0agt67a0y2fnnccc0d8r62lwryq44rfhzmv7ngqqqza82qdum") +
+                "token", "tracker remove smib:tpyte9hwr6ew0agt67a0y2fnnccc0d8r62lwryq44rfhzmv7ngqqqza82qdum") +
             "\nlist all token trackers\n " + HelpExampleCli("token", "tracker list") + "\nGet token mintage\n " +
-            HelpExampleCli("token", "mintage nexa:tpyte9hwr6ew0agt67a0y2fnnccc0d8r62lwryq44rfhzmv7ngqqqza82qdum"));
+            HelpExampleCli("token", "mintage smib:tpyte9hwr6ew0agt67a0y2fnnccc0d8r62lwryq44rfhzmv7ngqqqza82qdum"));
 
     CWallet *wallet = pwalletMain;
 
@@ -2083,7 +2083,7 @@ UniValue groupedlisttransactions(const UniValue &params, bool fHelp)
             "    \"account\":\"accountname\",       (string) DEPRECATED. The account name associated with the "
             "transaction. \n"
             "                                                It will be \"\" for the default account.\n"
-            "    \"address\":\"nexaaddress\",       (string) The nexa address of the transaction. Not present for \n"
+            "    \"address\":\"smibaddress\",       (string) The SMIB address of the transaction. Not present for \n"
             "                                                move transactions (category = move).\n"
             "    \"category\":\"send|receive|move\", (string) The transaction category. 'move' is a local (off "
             "blockchain)\n"
@@ -2241,7 +2241,7 @@ UniValue groupedlistsinceblock(const UniValue &params, bool fHelp)
             "  \"transactions\": [\n"
             "    \"account\":\"accountname\",       (string) DEPRECATED. The account name associated with the "
             "transaction. Will be \"\" for the default account.\n"
-            "    \"address\":\"nexaaddress\",       (string) The nexa address of the transaction. Not present for "
+            "    \"address\":\"smibaddress\",       (string) The SMIB address of the transaction. Not present for "
             "move transactions (category = move).\n"
             "    \"category\":\"send|receive\",     (string) The transaction category. 'send' has negative amounts, "
             "'receive' has positive amounts.\n"

@@ -96,7 +96,7 @@ static int AppInitRawTx(int argc, char *argv[])
 
         strUsage = "\n" + _("Usage:") + "\n" + "  smib-tx [options] <hex-tx> [commands]  " +
                    _("Update hex-encoded SMIB transaction") + "\n" + "  smib-tx [options] -create [commands]   " +
-                   _("Create hex-encoded nexa transaction") + "\n" + "\n";
+                   _("Create hex-encoded SMIB transaction") + "\n" + "\n";
 
         fprintf(stdout, "%s", strUsage.c_str());
 

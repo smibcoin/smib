@@ -747,9 +747,11 @@ public:
         consensus.tailstormEnforceDepth = DEPTH_TO_ENFORCE_CORRECT_SUBBLOCKS;
         assert(consensus.tailstorm_k >= 2);
 
-        // SMIB: no DNS or fixed seeds yet (Nexa's seeders removed). Add SMIB seeders before public launch.
+        // SMIB: Nexa's seeders removed. seed.smibcoin.com is served by contrib/smib-seeder (see its README);
+        // until that server runs, the name doesn't resolve and nodes just skip it. No fixed seeds yet.
         vFixedSeeds.clear();
         vSeeds.clear();
+        vSeeds.push_back(CDNSSeedData("smibcoin.com", "seed.smibcoin.com", false));
 
         // SMIB: only the genesis checkpoint (Nexa's checkpoints removed). Add real ones once the chain has history.
         checkpointData = (CCheckpointData){{{0, consensus.hashGenesisBlock}}, 0};

@@ -158,8 +158,8 @@ bool AppInit(int argc, char *argv[])
         bool fCommandLine = false;
         for (int i = 1; i < argc; i++)
         {
-            if (!IsSwitchChar(argv[i][0]) && !boost::algorithm::istarts_with(argv[i], "nexa:") &&
-                !boost::algorithm::istarts_with(argv[i], "nexa:"))
+            if (!IsSwitchChar(argv[i][0]) && !boost::algorithm::istarts_with(argv[i], "smib:") &&
+                !boost::algorithm::istarts_with(argv[i], "smib:"))
             {
                 fCommandLine = true;
                 break;

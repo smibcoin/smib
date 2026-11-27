@@ -139,7 +139,7 @@ void WalletFrame::gotoTokensPage()
     {
         QMessageBox::StandardButton fRet = QMessageBox::warning(this, tr("Token Database Status"),
             tr("Token wallet not available because a -reindex is needed. Click \"Ok\" to perform a one time -reindex "
-               "on the next startup. Then shutdown Nexa-Qt and restart to complete the process."),
+               "on the next startup. Then shut down SMIB and restart to complete the process."),
             QMessageBox::Ok | QMessageBox::Cancel, QMessageBox::Cancel);
 
         if (fRet == QMessageBox::Ok)

@@ -402,8 +402,8 @@ static void CreateConfigFile(const fs::path &path)
     FILE *file2 = fsbridge::fopen(path, "w");
     if (file2)
     {
-        fprintf(file2, "## NEXA run-time configuration settings.\n");
-        fprintf(file2, "## Use GUI->Help->command-line options or spec.nexa.org for available settings.\n");
+        fprintf(file2, "## SMIB run-time configuration settings.\n");
+        fprintf(file2, "## See smibd -help (or Help -> Command-line options in the wallet) for available settings.\n");
         fclose(file2);
     }
     return;
