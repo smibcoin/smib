@@ -39,8 +39,14 @@ VERSION=${VERSION:-$(git describe --tags --exact-match 2>/dev/null || echo "smib
 
 # --- which commit was each build made from? (the programs print it: "v2.2.0.1-<hash>")
 build_commit() {  # $1 = program; prints the full commit hash it reports
-  local h
-  h=$("$@" -version 2>/dev/null | head -1 | grep -oE '\-[0-9a-f]{7,40}' | head -1 | tr -d -)
+  # The version is "v2.2.0.1-<hash>" for an untagged commit, or the tag name (e.g. "smib-v1.0.0") for a tagged one.
+  local v h
+  v=$("$@" -version 2>/dev/null | head -1 | awk '{print $NF}')
+  if [ -n "$v" ] && git rev-parse --verify -q "refs/tags/$v^{commit}" >/dev/null; then
+    git rev-parse "refs/tags/$v^{commit}"
+    return
+  fi
+  h=$(echo "$v" | grep -oE '\-[0-9a-f]{7,40}' | head -1 | tr -d -)
   [ -n "$h" ] && git rev-parse --verify -q "$h^{commit}"
 }
 check_build() {  # $1 = label, rest = command
