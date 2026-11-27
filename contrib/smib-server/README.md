@@ -106,9 +106,11 @@ then delete those copies.) Keep only what payouts need in the pool wallet.
 - Everything SMIB runs as `smib` (no password, no sudo); the GitHub key is read-only.
 - Ubuntu security updates install automatically.
 
-## Launch day on the server
+## Launch day
 
-`contrib/smib-launch/launch.sh` runs here too (as `smib`, in `~smib/nexa`). It needs to `git push` the launch
-commit and tag: give the deploy key write access for launch day only, then switch it back to read-only. Pushing
-the tag makes GitHub CI build the Windows installer (Actions → the run → artifact). Then switch the service:
-`NETWORK=mainnet` in `service.conf`, `sudo systemctl restart smib`. See CLAUDE.md "Launch day".
+**Never mine on the server.** Cherry Servers' fair use policy prohibits cryptocurrency mining, and
+`launch.sh` mines the genesis block (and its checks mine test blocks), so run `launch.sh` on the laptop
+(one-off, about an hour), push the launch commit and tag, and let GitHub CI build the Windows installer from the
+tag. Then on the server: `sudo bash setup.sh ... --network mainnet` (pulls the launch commit, rebuilds, switches the
+service to mainnet). Don't run `smib-miner`, `cpu_miner_test.py` or `pool_security_test.py` here either (they mine
+test shares). See CLAUDE.md "Launch day".

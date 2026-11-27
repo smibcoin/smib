@@ -173,15 +173,19 @@ PAYOUT_INTERVAL=600
 PAY=0                 # 1 = really send payouts (only after you've checked the dry runs)
 EOF
 )
+if [ -f "$CONF" ] && ! grep -qx "NETWORK=$NETWORK" "$CONF"; then
+  # switching networks (e.g. testnet rehearsal -> mainnet at launch): change only that line, keep other edits
+  sed -i "s/^NETWORK=.*/NETWORK=$NETWORK/" "$CONF" && echo "switched $CONF to NETWORK=$NETWORK"
+fi
 if [ -f "$CONF" ] && [ "$(cat "$CONF")" != "$NEW" ]; then
   echo "$NEW" > "$CONF.new"; chown "$SU:$SU" "$CONF.new"
   echo "kept your existing $CONF; the settings this run would write are in $CONF.new (compare: diff $CONF $CONF.new)"
 else
   echo "$NEW" > "$CONF"; chown "$SU:$SU" "$CONF"; chmod 600 "$CONF"; cat "$CONF"
 fi
-# smibd settings: small server, sensible limits; RPC stays on 127.0.0.1 (cookie authentication)
-NODECONF="$H/.smib/smib.conf"
-[ -f "$NODECONF" ] || { printf 'maxconnections=125\ndbcache=300\nrpcbind=127.0.0.1\nrpcallowip=127.0.0.1\n' > "$NODECONF"; chown "$SU:$SU" "$NODECONF"; }
+# smibd: no config file needed. Its defaults already keep RPC on 127.0.0.1 (cookie authentication), and
+# connection/cache sizes suit the server. (In this code base those are "tweaks" with other names; a wrong option
+# name in smib.conf stops the node from starting, found by the test server.)
 
 # ------------------------------------------------------------------ 8. systemd service
 step "8. systemd service 'smib' (starts at boot, restarts on failure)"
