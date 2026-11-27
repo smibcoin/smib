@@ -164,7 +164,9 @@ GTIME_NODE=$(src/smib-cli -datadir="$D1" -rpcport=17501 getblockheader "$GOT" | 
 echo "node genesis hash: $GOT   time: $GTIME_NODE"
 [ "$GOT" = "$HASH" ] || die "node genesis hash $GOT != mined $HASH"
 [ "$GTIME_NODE" = "$G" ] || die "node genesis time $GTIME_NODE != $G"
-src/smib-cli -datadir="$D1" -rpcport=17501 stop >/dev/null; sleep 3; rm -rf "$D1"; D1=$(mktemp -d)
+src/smib-cli -datadir="$D1" -rpcport=17501 stop >/dev/null
+for i in $(seq 1 60); do pgrep -f -- "-datadir=$D1 " >/dev/null || break; sleep 1; done  # let it finish writing
+rm -rf "$D1"; D1=$(mktemp -d)
 echo "OK"
 
 # ---------------------------------------------------------------- 7. launch-difficulty check
