@@ -58,6 +58,59 @@ def ashlar_logo(size=1024):
     return Image.alpha_composite(img, sheared)
 
 
+def coin_logo(size=1024, stroke=0.022, icon=False):
+    """Owner's choice 2026-11-28 (concept "A1, carved serif"): the ashlar on a navy coin with a gold rim; the cube
+    is gold (light top, mid left, dark right) with a navy serif S carved into the left face in perspective.
+    Drawn at 4x and scaled down for smooth edges."""
+    big = size * 4
+    k = big / 1024
+    P = lambda x, y: (x * k, y * k)
+    img = Image.new("RGBA", (big, big), (0, 0, 0, 0))
+    d = ImageDraw.Draw(img)
+    d.ellipse([P(12, 12), P(1012, 1012)], fill=BG)                                   # coin
+    d.ellipse([P(30, 30), P(994, 994)], outline=ACCENT, width=int((60 if icon else 34) * k))  # gold rim
+    if not icon:
+        d.ellipse([P(96, 96), P(928, 928)], outline=ACCENT, width=int(6 * k))        # fine inner ring
+    # tiny icons: no inner ring and a bigger block, so the S gets more pixels
+    g = 1.22 if icon else 1.0
+    Q = lambda x, y: P(512 + (x - 512) * g, 502 + (y - 502) * g)
+    T, R, C, L = Q(512, 182), Q(800, 336), Q(512, 490), Q(224, 336)
+    Rb, Cb, Lb = Q(800, 668), Q(512, 822), Q(224, 668)
+    d.polygon([L, C, Cb, Lb], fill=(201, 162, 39))       # left face  #C9A227
+    d.polygon([C, R, Rb, Cb], fill=(156, 125, 22))       # right face #9C7D16
+    d.polygon([T, R, C, L], fill=(227, 200, 102))        # top        #E3C866
+    # S drawn flat, then sheared onto the left face (same method as the ashlar placeholder)
+    fw, fh = int(C[0] - L[0]), int(Lb[1] - L[1])
+    s_img = Image.new("RGBA", (fw, fh), (0, 0, 0, 0))
+    sd = ImageDraw.Draw(s_img)
+    try:
+        font = ImageFont.truetype(SERIF.replace("-Bold", ""), int(fh * 0.74))
+    except OSError:
+        font = ImageFont.truetype(SERIF, int(fh * 0.74))
+    sw = max(1, int(fh * stroke))  # thickens the classic serif S (owner: "slightly bolder"); more for tiny icons
+    box = sd.textbbox((0, 0), "S", font=font, stroke_width=sw)
+    sd.text(((fw - (box[2] - box[0])) / 2 - box[0], (fh - (box[3] - box[1])) / 2 - box[1]), "S", font=font, fill=BG,
+            stroke_width=sw, stroke_fill=BG)
+    slope = (C[1] - L[1]) / (C[0] - L[0])
+    sheared = s_img.transform((big, big), Image.AFFINE,
+                              (1, 0, -L[0], -slope, 1, -L[1] + slope * L[0]), resample=Image.BICUBIC)
+    img = Image.alpha_composite(img, sheared)
+    return img.resize((size, size), Image.LANCZOS)
+
+
+SMALL = 48  # icons this size and smaller use the heavier S
+
+
+def sized(logo, small, s):
+    """The logo at s x s px: the heavier-S version for tiny icons."""
+    return (small if s <= SMALL else logo).resize((s, s), Image.LANCZOS)
+
+
+def save_ico(logo, small, path, sizes=(16, 24, 32, 48, 64, 128, 256)):
+    imgs = [sized(logo, small, s) for s in sizes]
+    imgs[-1].save(path, format="ICO", sizes=[(s, s) for s in sizes], append_images=imgs[:-1])
+
+
 def placeholder_logo(size=1024):
     """The first placeholder (dark rounded square, white S, ring). Kept for --style ring."""
     img = Image.new("RGBA", (size, size), (0, 0, 0, 0))
@@ -93,32 +146,57 @@ def splash(logo, size):
 def main():
     p = argparse.ArgumentParser()
     p.add_argument("--from", dest="src", help="real logo PNG (square) to use instead of the placeholder")
-    p.add_argument("--style", choices=["ashlar", "ring"], default="ashlar", help="placeholder design (default ashlar)")
+    p.add_argument("--style", choices=["coin", "ashlar", "ring"], default="coin",
+                   help="design (default coin = the chosen SMIB logo; ashlar/ring = old placeholders)")
+    p.add_argument("--preview", metavar="PNG", help="only write the 1024 px logo to this file (changes nothing else)")
     a = p.parse_args()
     if a.src:
         logo = Image.open(a.src).convert("RGBA").resize((1024, 1024), Image.LANCZOS)
     else:
-        logo = ashlar_logo() if a.style == "ashlar" else placeholder_logo()
+        logo = {"coin": coin_logo, "ashlar": ashlar_logo, "ring": placeholder_logo}[a.style]()
+    small = coin_logo(stroke=0.04, icon=True) if (a.style == "coin" and not a.src) else logo
+    if a.preview:
+        logo.save(a.preview)
+        # also a strip of the small icon sizes, enlarged 4x so they can be judged by eye
+        strip = Image.new("RGBA", (4 * (16 + 24 + 32 + 48) + 50, 4 * 48 + 20), (255, 255, 255, 255))
+        x = 10
+        for s in (16, 24, 32, 48):
+            im = sized(logo, small, s).resize((4 * s, 4 * s), Image.NEAREST)
+            strip.paste(im, (x, 10), im)
+            x += 4 * s + 10
+        strip.save(a.preview.replace(".png", "-small-icons.png"))
+        print("preview written:", a.preview, "and the small-icon strip")
+        return
     logo.save(os.path.join(os.path.dirname(os.path.abspath(__file__)), "logo-1024.png"))
 
     icon_png = os.path.join(RES, "icons", "nexa.png")
     old = Image.open(icon_png).size
-    logo.resize(old, Image.LANCZOS).save(icon_png)
-    logo.save(os.path.join(RES, "icons", "nexa.ico"),
-              sizes=[(16, 16), (24, 24), (32, 32), (48, 48), (64, 64), (128, 128), (256, 256)])
+    sized(logo, small, old[0]).save(icon_png)
+    save_ico(logo, small, os.path.join(RES, "icons", "nexa.ico"))
     sp = os.path.join(RES, "images", "splashscreen.png")
     splash(logo, Image.open(sp).size).save(sp)
     print("wrote", icon_png, old, "nexa.ico, splashscreen.png", Image.open(sp).size)
 
     # Windows installer (share/setup.nsi.in) icon and banners, and the Linux desktop icons
     pix = os.path.join(ROOT, "share", "pixmaps")
-    logo.save(os.path.join(pix, "nexa.ico"),
-              sizes=[(16, 16), (24, 24), (32, 32), (48, 48), (64, 64), (128, 128), (256, 256)])
-    installer_banner(logo, (154, 57)).save(os.path.join(pix, "nsis-header.bmp"))
+    save_ico(logo, small, os.path.join(pix, "nexa.ico"))
+    installer_banner(small, (154, 57)).save(os.path.join(pix, "nsis-header.bmp"))
     installer_side(logo, (164, 314)).save(os.path.join(pix, "nsis-wizard.bmp"))
     for s in (16, 24, 32, 64, 128, 256, 512):
-        logo.resize((s, s), Image.LANCZOS).save(os.path.join(pix, f"bitcoin{s}.png"))
+        sized(logo, small, s).save(os.path.join(pix, f"bitcoin{s}.png"))
     print("wrote share/pixmaps: nexa.ico, nsis-header.bmp (154x57), nsis-wizard.bmp (164x314), bitcoin16..512.png")
+
+    # website and pool site
+    web = os.path.join(ROOT, "website")
+    sized(logo, small, 512).save(os.path.join(web, "img", "logo-512.png"))
+    sized(logo, small, 180).save(os.path.join(web, "img", "apple-touch-icon.png"))
+    imgs = [sized(logo, small, s) for s in (16, 32, 48)]
+    imgs[-1].save(os.path.join(web, "favicon.ico"), format="ICO", sizes=[(16, 16), (32, 32), (48, 48)],
+                  append_images=imgs[:-1])
+    pool_logo = os.path.join(ROOT, "contrib", "smib-bridge", "web", "logo.png")
+    ps = Image.open(pool_logo).size[0] if os.path.exists(pool_logo) else 256
+    sized(logo, small, ps).save(pool_logo)
+    print(f"wrote website/img/logo-512.png, apple-touch-icon.png (180), favicon.ico, pool web/logo.png ({ps})")
 
 
 def installer_banner(logo, size):
