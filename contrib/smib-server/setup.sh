@@ -404,7 +404,8 @@ DNS records at Porkbun (smibcoin.com -> DNS) pointing at this server ($PUBIP):
   A   explorer.$DOMAIN   $PUBIP
   A   seed-ns.$DOMAIN    $PUBIP
   NS  seed.$DOMAIN       seed-ns.$DOMAIN
-Then HTTPS: run this script again with --letsencrypt-email <address>.
+HTTPS: $([ -d "/etc/letsencrypt/live/pool.$DOMAIN" ] && echo "on (certificates renew automatically)" || echo "run this script again with --letsencrypt-email <address> once DNS points here")
+Off-server backup: $([ -f /etc/cron.d/smib-offsite-backup ] && echo "on, daily 03:47 (log: ~smib/smib-logs/offsite-backup.log)" || echo "off (see README 'Backups')")
 Miners:   stratum+tcp://pool.$DOMAIN:7350   (username = SMIB address, optionally .rigname)
 Status:   sudo -u smib ~smib/nexa/contrib/smib-bridge/smib-service.sh status
 Logs:     ~smib/smib-logs/  and  sudo journalctl -u smib
