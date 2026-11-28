@@ -384,6 +384,9 @@ RES_IMAGES =  \
 RES_MOVIES = $(wildcard qt/res/movies/spinner-*.png)
 
 BITCOIN_RC = qt/res/nexa-qt-res.rc
+# SMIB: rebuild the Windows resource (the .exe's own icon, shown in the taskbar/Explorer) when the icon changes;
+# windres only tracked the .rc file, so a new logo kept the old .exe icon.
+qt/res/nexa-qt-res.$(OBJEXT): qt/res/icons/nexa.ico
 
 NEXA_QT_INCLUDES = -I$(builddir)/qt -I$(srcdir)/qt -I$(srcdir)/qt/forms \
   -I$(builddir)/qt/forms -DQT_NO_KEYWORDS
