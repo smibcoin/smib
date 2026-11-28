@@ -2,11 +2,14 @@
 # Package a SMIB release from the existing builds: Linux tarball, Windows installer + zip, SHA256SUMS, release notes.
 #
 #   contrib/smib-release/make-release.sh [--version smib-v1.0.0] [--out ~/smib-releases] [--sign]
+#   contrib/smib-release/make-release.sh --linux-bin DIR --win-dir DIR [--version ...] [--out ...]   (GitHub CI)
 #
 # Uses the Linux build in this tree (src/, configured with the GUI) and the Windows build in ~/smib-win
 # (after `make deploy`). It refuses if the git tree has uncommitted changes, or if either build was made from a
 # commit whose compiled code (src/, configure.ac, Makefile.am, depends/, share/, build-aux/) differs from HEAD:
 # the release must contain exactly the code it claims. Scripts in contrib/ may be newer (they are not compiled).
+# With --linux-bin / --win-dir (both), it packages programs that CI built from this same commit instead:
+# --linux-bin holds smibd smib-cli smib-tx smib-miner smib-qt, --win-dir the installer and the .exe files.
 #
 # Output: <out>/<version>/
 #   smib-<version>-x86_64-linux-gnu.tar.gz   smibd smib-cli smib-tx smib-miner smib-qt (stripped) + README, COPYING, docs
@@ -19,10 +22,12 @@ set -uo pipefail
 cd "$(dirname "$0")/../.." || exit 1
 ROOT=$(pwd)
 WIN=${SMIB_WIN_TREE:-$HOME/smib-win}
-OUT_BASE="$HOME/smib-releases"; VERSION=""; SIGN=0
+OUT_BASE="$HOME/smib-releases"; VERSION=""; SIGN=0; LBIN=""; WDIR=""
 while [ $# -gt 0 ]; do
   case "$1" in
     --version) VERSION="$2"; shift 2 ;;
+    --linux-bin) LBIN="$2"; shift 2 ;;
+    --win-dir) WDIR="$2"; shift 2 ;;
     --out) OUT_BASE="$2"; shift 2 ;;
     --sign) SIGN=1; shift ;;
     -h|--help) sed -n '2,20p' "$0"; exit 0 ;;
@@ -30,6 +35,7 @@ while [ $# -gt 0 ]; do
   esac
 done
 die() { echo "RELEASE STOPPED: $*"; exit 1; }
+OUT_BASE=$(realpath -m "$OUT_BASE")   # absolute: later steps cd elsewhere
 COMPILED="src configure.ac Makefile.am depends share build-aux"
 
 [ -z "$(git status --porcelain --untracked-files=no)" ] || die "uncommitted changes in $ROOT"
@@ -62,6 +68,16 @@ Rebuild it (make; for Windows: cd $WIN && git checkout --detach $HEAD && make &&
   fi
   echo "$label: built from $(git rev-parse --short "$c"), compiled code identical to HEAD $(git rev-parse --short HEAD)"
 }
+if [ -n "$LBIN$WDIR" ]; then
+  # CI mode: both builds were made by GitHub Actions from this very commit (same workflow run).
+  [ -n "$LBIN" ] && [ -n "$WDIR" ] || die "--linux-bin and --win-dir go together"
+  for p in smibd smib-cli smib-tx smib-miner smib-qt; do [ -f "$LBIN/$p" ] || die "$LBIN/$p missing"; chmod +x "$LBIN/$p"; done
+  "$LBIN/smibd" -version | head -1 | grep -q -- '-dirty' && die "the CI Linux build says '-dirty'"
+  SETUP=$(ls "$WDIR"/smib-*-win64-setup.exe 2>/dev/null | head -1)
+  [ -n "$SETUP" ] || die "no smib-*-win64-setup.exe in $WDIR"
+  for p in smibd smib-cli smib-qt smib-tx smib-miner; do [ -f "$WDIR/$p.exe" ] || die "$WDIR/$p.exe missing"; done
+  echo "CI builds: Linux $("$LBIN/smibd" -version | head -1 | awk '{print $NF}'), Windows $(basename "$SETUP")"
+else
 for p in smibd smib-cli smib-tx smib-miner qt/smib-qt; do [ -x "src/$p" ] || die "src/$p missing: run make (with the GUI)"; done
 check_build "Linux build" src/smibd
 SETUP=$(ls -t "$WIN"/smib-*-win64-setup.exe 2>/dev/null | head -1)
@@ -72,6 +88,7 @@ git diff --quiet "$WIN_COMMIT" HEAD -- $COMPILED \
   || die "Windows tree is at $(git rev-parse --short "$WIN_COMMIT") and compiled code changed since: rebuild it"
 [ "$SETUP" -nt "$WIN/src/smibd.exe" ] || die "the Windows installer is older than smibd.exe: run make deploy in $WIN"
 echo "Windows build: tree at $(git rev-parse --short "$WIN_COMMIT"), compiled code identical to HEAD"
+fi
 
 case "$VERSION" in smib-*) NAME="$VERSION" ;; *) NAME="smib-$VERSION" ;; esac  # no "smib-smib-v1.0.0"
 OUT="$OUT_BASE/$VERSION"
@@ -83,8 +100,12 @@ trap 'rm -rf "$STAGE"' EXIT
 # --- Linux tarball
 L="$STAGE/$NAME"
 mkdir -p "$L/bin" "$L/share/doc/smib"
-for p in smibd smib-cli smib-tx smib-miner; do strip -o "$L/bin/$p" "src/$p"; done
-strip -o "$L/bin/smib-qt" src/qt/smib-qt
+if [ -n "$LBIN" ]; then
+  for p in smibd smib-cli smib-tx smib-miner smib-qt; do strip -o "$L/bin/$p" "$LBIN/$p"; done
+else
+  for p in smibd smib-cli smib-tx smib-miner; do strip -o "$L/bin/$p" "src/$p"; done
+  strip -o "$L/bin/smib-qt" src/qt/smib-qt
+fi
 cp README.md COPYING "$L/"
 cp doc/smib/*.md "$L/share/doc/smib/"
 tar -C "$STAGE" --owner=0 --group=0 --sort=name -czf "$OUT/$NAME-x86_64-linux-gnu.tar.gz" "$NAME"
@@ -93,9 +114,14 @@ tar -C "$STAGE" --owner=0 --group=0 --sort=name -czf "$OUT/$NAME-x86_64-linux-gn
 cp "$SETUP" "$OUT/$NAME-win64-setup.exe"
 W="$STAGE/$NAME-win64"
 mkdir -p "$W/doc"
-cp "$WIN"/release/*.exe "$W/"
-x86_64-w64-mingw32-strip -o "$W/smib-tx.exe" "$WIN/src/smib-tx.exe"
-x86_64-w64-mingw32-strip -o "$W/smib-miner.exe" "$WIN/src/smib-miner.exe"
+if [ -n "$WDIR" ]; then
+  # CI already stripped these (the windows job)
+  for p in smibd smib-cli smib-qt smib-tx smib-miner; do cp "$WDIR/$p.exe" "$W/"; done
+else
+  cp "$WIN"/release/*.exe "$W/"
+  x86_64-w64-mingw32-strip -o "$W/smib-tx.exe" "$WIN/src/smib-tx.exe"
+  x86_64-w64-mingw32-strip -o "$W/smib-miner.exe" "$WIN/src/smib-miner.exe"
+fi
 cp doc/README_windows.txt "$W/readme.txt"; cp COPYING "$W/COPYING.txt"; cp doc/smib/*.md "$W/doc/"
 ( cd "$STAGE" && python3 - "$NAME-win64" "$OUT/$NAME-win64.zip" <<'EOF'
 import os, sys, zipfile

@@ -1,0 +1,65 @@
+# SMIB server health check (smib-1). Runs every hour from GitHub's machines, i.e. from outside like a visitor.
+# If anything fails, the run fails and GitHub emails the repository owner (Settings -> Notifications ->
+# Actions: "Send notifications for failed workflows only" is the default). Run it by hand: Actions -> Server
+# health -> Run workflow. Hourly keeps it inside a private repository's free Actions minutes.
+name: Server health
+
+on:
+  schedule:
+    - cron: "17 * * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: server-health
+  cancel-in-progress: false
+
+jobs:
+  check:
+    runs-on: ubuntu-22.04
+    timeout-minutes: 5
+    env:
+      DOMAIN: smibcoin.com
+      SERVER_IP: 84.32.54.104
+      P2P_PORT: "7330"        # testnet; 7328 after the mainnet launch
+    steps:
+      - name: Check pool site, explorer, mining port, node port, DNS seeder
+        run: |
+          fails=0
+          ok()   { echo "ok    $1"; }
+          bad()  { echo "::error::$1"; echo "FAIL  $1"; fails=$((fails + 1)); }
+          page() {  # $1 = host, $2 = text the page must contain
+            local body
+            if body=$(curl -fsS --max-time 20 --retry 2 --retry-delay 5 "https://$1.$DOMAIN/"); then
+              echo "$body" | grep -q "$2" && ok "https://$1.$DOMAIN loads (valid certificate)" || bad "https://$1.$DOMAIN loads but looks wrong"
+            else
+              bad "https://$1.$DOMAIN does not load"
+            fi
+          }
+          page pool "SMIB pool"
+          page explorer "SMIB Explorer"
+          # certificate renewal: warn well before expiry
+          end=$(echo | openssl s_client -connect "pool.$DOMAIN:443" -servername "pool.$DOMAIN" 2>/dev/null | openssl x509 -noout -enddate | cut -d= -f2)
+          days=$(( ( $(date -d "$end" +%s) - $(date +%s) ) / 86400 ))
+          [ "$days" -ge 20 ] && ok "HTTPS certificate valid for $days more days" || bad "HTTPS certificate expires in $days days (renewal not working?)"
+          # pool API: the pool is up and talking to its node
+          if api=$(curl -fsS --max-time 20 "https://pool.$DOMAIN/api/pool"); then
+            echo "$api" | python3 -c 'import json,sys; d=json.load(sys.stdin); print("      pool API:", {k: d[k] for k in list(d)[:4]})' || true
+            ok "pool API answers"
+          else
+            bad "pool API (/api/pool) does not answer"
+          fi
+          for p in 7350:"mining (stratum)" "$P2P_PORT":"SMIB node P2P"; do
+            port=${p%%:*}; what=${p#*:}
+            timeout 10 bash -c "</dev/tcp/$SERVER_IP/$port" 2>/dev/null && ok "$what port $port open" || bad "$what port $port not reachable"
+          done
+          sudo apt-get install -y -qq dnsutils >/dev/null 2>&1 || true
+          dig +short +time=5 +tries=2 @"$SERVER_IP" "seed.$DOMAIN" SOA | grep -q "seed-ns.$DOMAIN" \
+            && ok "DNS seeder answers on $SERVER_IP" || bad "DNS seeder does not answer on $SERVER_IP (UDP 53)"
+          [ "$(dig +short "pool.$DOMAIN" A @1.1.1.1 | tail -1)" = "$SERVER_IP" ] \
+            && ok "pool.$DOMAIN points at $SERVER_IP" || bad "pool.$DOMAIN no longer points at $SERVER_IP"
+          echo
+          if [ "$fails" -gt 0 ]; then echo "$fails check(s) failed"; exit 1; fi
+          echo "all checks passed"

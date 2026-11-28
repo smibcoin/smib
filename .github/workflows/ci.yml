@@ -4,6 +4,9 @@
 #          ccache, run all unit tests and the Python tests (pool payouts, explorer, DNS seeder).
 # windows: on demand (Actions tab -> CI -> Run workflow) and for tags: cross-compile with the cached
 #          depends tree and upload the installer and .exe files as an artifact.
+# release: for tags smib-v*: also builds the Linux programs with the wallet GUI, packages everything with
+#          contrib/smib-release/make-release.sh and creates a DRAFT GitHub release (Releases page; check, then
+#          Publish). Nothing is built on a home PC.
 #
 # Minutes: private repositories get a monthly allowance of free minutes. The first Linux run takes the
 # longest (no ccache yet); later runs reuse the cache. The Windows job is on demand because building
@@ -132,3 +135,78 @@ jobs:
           name: smib-windows-${{ github.sha }}
           path: out/
           retention-days: 30
+
+  # ---- releases: a tag smib-v* builds everything here (no home PC) and makes a DRAFT GitHub release ----
+  linux-gui:
+    if: startsWith(github.ref, 'refs/tags/smib-v')
+    runs-on: ubuntu-22.04
+    timeout-minutes: 180
+    env:
+      CCACHE_DIR: ${{ github.workspace }}/.ccache
+      CCACHE_MAXSIZE: 1G
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install build tools, libraries and Qt
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y build-essential libtool autotools-dev automake autoconf pkg-config \
+            bsdmainutils python3 cmake libssl-dev libevent-dev libboost-all-dev libgmp-dev libzmq3-dev \
+            libminiupnpc-dev libdb-dev libdb++-dev ccache \
+            libqt5gui5 libqt5core5a libqt5dbus5 qttools5-dev qttools5-dev-tools libqrencode-dev
+
+      - name: Restore ccache
+        uses: actions/cache@v4
+        with:
+          path: .ccache
+          key: ccache-linux-gui-${{ github.sha }}
+          restore-keys: |
+            ccache-linux-gui-
+            ccache-linux-
+
+      - name: Build (with the wallet GUI)
+        run: |
+          ./autogen.sh
+          ./configure --disable-bench
+          make -j"$(nproc)"
+          src/smibd -version | head -1
+          mkdir -p linux-bin
+          cp src/smibd src/smib-cli src/smib-tx src/smib-miner src/qt/smib-qt linux-bin/
+
+      - name: Upload Linux programs
+        uses: actions/upload-artifact@v4
+        with:
+          name: smib-linux-${{ github.sha }}
+          path: linux-bin/
+          retention-days: 30
+
+  release:
+    if: startsWith(github.ref, 'refs/tags/smib-v')
+    needs: [linux, linux-gui, windows]
+    runs-on: ubuntu-22.04
+    timeout-minutes: 30
+    permissions:
+      contents: write          # to create the draft release
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Fetch the builds from this run
+        uses: actions/download-artifact@v4
+        with:
+          path: builds
+
+      - name: Package (tarball, installer, zip, SHA256SUMS, release notes)
+        run: |
+          sudo apt-get install -y -qq binutils-mingw-w64-x86-64 >/dev/null
+          contrib/smib-release/make-release.sh --version "${GITHUB_REF_NAME}" --out dist \
+            --linux-bin "builds/smib-linux-${GITHUB_SHA}" --win-dir "builds/smib-windows-${GITHUB_SHA}"
+          ls -la "dist/${GITHUB_REF_NAME}"
+
+      - name: Create a DRAFT GitHub release (publish it by hand after checking)
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          D="dist/${GITHUB_REF_NAME}"
+          gh release create "${GITHUB_REF_NAME}" --draft --verify-tag \
+            --title "SMIB ${GITHUB_REF_NAME}" --notes-file "$D/RELEASE-NOTES.md" \
+            "$D"/smib-* "$D/SHA256SUMS"
