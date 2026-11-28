@@ -144,6 +144,8 @@ elif ! as_smib "git clone -q --branch '$BRANCH' '$REPO' ~/nexa"; then
   fi
   die "git clone of $REPO failed"
 fi
+# The chmod below changes file modes; tell git to ignore modes, or later `git pull`s abort ("local changes").
+as_smib "git -C ~/nexa config core.fileMode false"
 chmod +x "$SRC"/contrib/smib-*/*.sh "$SRC"/contrib/smib-*/*.py 2>/dev/null
 echo "source: $(as_smib "cd ~/nexa && git log --oneline -1")"
 
