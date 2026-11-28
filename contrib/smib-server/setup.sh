@@ -339,7 +339,18 @@ fi
 # ------------------------------------------------------------------ 12. automatic security updates
 step "12. automatic security updates"
 printf 'APT::Periodic::Update-Package-Lists "1";\nAPT::Periodic::Unattended-Upgrade "1";\n' > /etc/apt/apt.conf.d/20auto-upgrades
-echo "on (Ubuntu security updates install daily; the server reboots only when you do it)"
+# Some fixes (kernel, core libraries) only take effect after a restart. Restart by itself only when an update needs
+# it (/var/run/reboot-required), at 08:30 UTC = early morning in the Americas, afternoon in Asia. The smib service
+# starts again at boot (systemd), so the outage is about a minute; the health check may report one failed run.
+REBOOT_LOCAL=$(TZ=$(cat /etc/timezone 2>/dev/null || echo UTC) date -d "08:30 UTC" +%H:%M)
+cat > /etc/apt/apt.conf.d/52smib-reboot <<EOF
+// SMIB: restart automatically when an update requires it, at 08:30 UTC ($REBOOT_LOCAL server time)
+Unattended-Upgrade::Automatic-Reboot "true";
+Unattended-Upgrade::Automatic-Reboot-WithUsers "true";
+Unattended-Upgrade::Automatic-Reboot-Time "$REBOOT_LOCAL";
+EOF
+echo "on (security updates install daily; when one needs a restart, the server restarts at 08:30 UTC)"
+[ -f /var/run/reboot-required ] && echo "note: a restart is already pending; it will happen at 08:30 UTC (or now: sudo reboot)"
 
 # ------------------------------------------------------------------ 13. wallet backups
 step "13. daily wallet backup (~smib/backups, last 14 kept)"
@@ -405,6 +416,7 @@ DNS records at Porkbun (smibcoin.com -> DNS) pointing at this server ($PUBIP):
   A   seed-ns.$DOMAIN    $PUBIP
   NS  seed.$DOMAIN       seed-ns.$DOMAIN
 HTTPS: $([ -d "/etc/letsencrypt/live/pool.$DOMAIN" ] && echo "on (certificates renew automatically)" || echo "run this script again with --letsencrypt-email <address> once DNS points here")
+Updates:  security updates daily; automatic restart at 08:30 UTC only when an update needs one
 Off-server backup: $([ -f /etc/cron.d/smib-offsite-backup ] && echo "on, daily 03:47 (log: ~smib/smib-logs/offsite-backup.log)" || echo "off (see README 'Backups')")
 Miners:   stratum+tcp://pool.$DOMAIN:7350   (username = SMIB address, optionally .rigname)
 Status:   sudo -u smib ~smib/nexa/contrib/smib-bridge/smib-service.sh status

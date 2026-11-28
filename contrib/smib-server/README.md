@@ -114,7 +114,8 @@ then delete those copies.) Keep only what payouts need in the pool wallet.
   the node's RPC stay on 127.0.0.1; nginx publishes the two sites with per-visitor request limits; any other
   host name gets the connection closed.
 - Everything SMIB runs as `smib` (no password, no sudo); the GitHub key is read-only.
-- Ubuntu security updates install automatically.
+- Ubuntu security updates install automatically; when one needs a restart, the server restarts by itself at
+  08:30 UTC (about a minute; everything starts again on its own).
 
 ## Launch day
 
