@@ -1,12 +1,13 @@
-# SMIB server health check (smib-1). Runs every hour from GitHub's machines, i.e. from outside like a visitor.
+# SMIB server health check (smib-1). Runs every 2 hours from GitHub's machines, i.e. from outside like a visitor.
 # If anything fails, the run fails and GitHub emails the repository owner (Settings -> Notifications ->
 # Actions: "Send notifications for failed workflows only" is the default). Run it by hand: Actions -> Server
-# health -> Run workflow. Hourly keeps it inside a private repository's free Actions minutes.
+# health -> Run workflow. Every 2 hours (~360 billed minutes a month) leaves room in a private repository's
+# 2,000 free Actions minutes for the CI runs (~45 min each).
 name: Server health
 
 on:
   schedule:
-    - cron: "17 * * * *"
+    - cron: "17 */2 * * *"
   workflow_dispatch:
 
 permissions:
