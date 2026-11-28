@@ -20,7 +20,11 @@ SetCompressor /SOLID lzma
 !define MUI_STARTMENUPAGE_REGISTRY_KEY ${REGKEY}
 !define MUI_STARTMENUPAGE_REGISTRY_VALUENAME StartMenuGroup
 !define MUI_STARTMENUPAGE_DEFAULTFOLDER "@PACKAGE_NAME@"
-!define MUI_FINISHPAGE_RUN $INSTDIR\@BITCOIN_GUI_NAME@@EXEEXT@
+# SMIB: "Run SMIB" starts the wallet through Explorer, i.e. as the normal (non-admin) user. Started directly it
+# inherited the installer's admin rights, and the next normal start then reindexed the chain (seen 2026-11-27/28).
+!define MUI_FINISHPAGE_RUN
+!define MUI_FINISHPAGE_RUN_TEXT "Run @PACKAGE_NAME@"
+!define MUI_FINISHPAGE_RUN_FUNCTION RunWalletAsUser
 !define MUI_UNICON "${NSISDIR}\Contrib\Graphics\Icons\modern-uninstall.ico"
 !define MUI_UNWELCOMEFINISHPAGE_BITMAP "@abs_top_srcdir@/share/pixmaps/nsis-wizard.bmp"
 !define MUI_UNFINISHPAGE_NOAUTOCLOSE
@@ -155,6 +159,10 @@ no_smgroup:
 SectionEnd
 
 # Installer functions
+Function RunWalletAsUser
+    Exec '"$WINDIR\explorer.exe" "$INSTDIR\@BITCOIN_GUI_NAME@@EXEEXT@"'
+FunctionEnd
+
 Function .onInit
     InitPluginsDir
 !if "@WINDOWS_BITS@" == "64"
