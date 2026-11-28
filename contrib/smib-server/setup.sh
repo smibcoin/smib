@@ -16,6 +16,9 @@
 #   --public-ip IP         the server's public IPv4 (default: detected)
 #   --letsencrypt-email E  get HTTPS certificates from Let's Encrypt for pool./explorer.NAME (agrees to the
 #                          Let's Encrypt terms on your behalf). DNS must already point at this server.
+#   --backup-nfs HOST:/PATH  also copy the daily wallet backups off the server, to Cherry Servers' Backup Storage
+#                          over NFS (portal: server -> Backup Storage shows the address; access is by this
+#                          server's IP, no password). Keeps 60 days there.
 #   --jobs N               compile jobs (default: number of CPUs)
 #   --skip-firewall        don't touch the firewall (testing in containers)
 #   --skip-ssh             don't change SSH settings (testing)
@@ -28,7 +31,7 @@
 set -uo pipefail
 
 DOMAIN=smibcoin.com; NETWORK=testnet; REPO=https://github.com/smibcoin/smib.git; BRANCH=main
-ADMIN=""; PUBIP=""; LEMAIL=""; JOBS=$(nproc); SKIPFW=0; SKIPSSH=0; NOSTART=0
+ADMIN=""; PUBIP=""; LEMAIL=""; JOBS=$(nproc); SKIPFW=0; SKIPSSH=0; NOSTART=0; BNFS=""
 while [ $# -gt 0 ]; do
   case "$1" in
     --domain) DOMAIN="$2"; shift 2 ;;
@@ -39,6 +42,7 @@ while [ $# -gt 0 ]; do
     --public-ip) PUBIP="$2"; shift 2 ;;
     --letsencrypt-email) LEMAIL="$2"; shift 2 ;;
     --jobs) JOBS="$2"; shift 2 ;;
+    --backup-nfs) BNFS="$2"; shift 2 ;;
     --skip-firewall) SKIPFW=1; shift ;;
     --skip-ssh) SKIPSSH=1; shift ;;
     --no-start) NOSTART=1; shift ;;
@@ -342,6 +346,26 @@ cat > /etc/cron.d/smib-backup <<EOF
 17 3 * * * $SU $SRC/contrib/smib-server/backup-wallet.sh $NETWORK >> $H/smib-logs/backup.log 2>&1
 EOF
 echo "installed /etc/cron.d/smib-backup"
+if [ -n "$BNFS" ]; then
+  [[ "$BNFS" =~ ^[A-Za-z0-9.-]+:/[A-Za-z0-9._/-]*$ ]] || die "--backup-nfs should look like 1.2.3.4:/export/path"
+  apt-get install -y -q nfs-common rsync >/dev/null || die "could not install nfs-common"
+  cat > /usr/local/sbin/smib-offsite-backup <<EOF
+#!/bin/bash
+# SMIB: copy ~smib/backups to Cherry Servers Backup Storage (NFS $BNFS), keep 60 days there. Written by setup.sh.
+set -u
+M=/mnt/smib-offsite; mkdir -p "\$M"
+mountpoint -q "\$M" || mount -t nfs -o soft,timeo=100,retrans=2 "$BNFS" "\$M" || { echo "\$(date -u '+%F %T') mount of $BNFS FAILED"; exit 1; }
+mkdir -p "\$M/$(hostname)"
+rsync -a "$H/backups/" "\$M/$(hostname)/" && echo "\$(date -u '+%F %T') copied \$(ls "$H/backups" | wc -l) backups to $BNFS"
+find "\$M/$(hostname)" -name 'wallet-*.dat' -mtime +60 -delete
+umount "\$M"
+EOF
+  chmod 700 /usr/local/sbin/smib-offsite-backup
+  echo "47 3 * * * root /usr/local/sbin/smib-offsite-backup >> $H/smib-logs/offsite-backup.log 2>&1" > /etc/cron.d/smib-offsite-backup
+  /usr/local/sbin/smib-offsite-backup && echo "off-server backup: works (daily at 03:47)" || warn "off-server backup to $BNFS failed (is Backup Storage enabled for this server, and NFS allowed for its IP?)"
+else
+  echo "off-server copy: not set up (add --backup-nfs HOST:/PATH; see README 'Backups')"
+fi
 
 # ------------------------------------------------------------------ 14. start + checks
 step "14. start and check"

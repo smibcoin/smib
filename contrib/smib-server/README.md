@@ -89,6 +89,16 @@ Point the Matchboxes (and anyone else) at `stratum+tcp://pool.smibcoin.com:7350`
 
 ## Backups
 
+**Off the server (recommended):** Cherry Servers includes Backup Storage. In the portal: the server →
+**Backup Storage** → enable it if needed and note the **NFS** address (like `1.2.3.4:/export/...`); access is
+limited to this server's IP, so no password is stored. Then on the server:
+```bash
+sudo -u smib git -C ~smib/nexa pull
+sudo bash ~smib/nexa/contrib/smib-server/setup.sh --domain smibcoin.com --network testnet --admin youradmin \
+     --backup-nfs <NFS address>
+```
+It copies `~smib/backups` there every day at 03:47 (keeps 60 days) and logs to `~smib/smib-logs/offsite-backup.log`.
+
 Every day at 03:17 the pool wallet is backed up to `~smib/backups/` (newest 14 kept). Copy them off the
 server now and then, e.g. from Windows PowerShell:
 ```powershell
