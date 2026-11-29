@@ -10,7 +10,7 @@ SMIB pool payouts (PPLNS), run next to echelon_bridge.py, e.g. every 10 minutes.
      counted only partly so the window is exact. Reward minus --fee is split by each address's work in the
      window. Everything is in satoshis (integers); rounding leftovers go to the pool with the fee.
   3. Maturity: credits become payable once the block's coinbase is mature (wallet category "generate";
-     5,000 blocks on SMIB mainnet, 100 on testnet/regtest). If the block gets orphaned while immature, its
+     720 blocks on SMIB mainnet, 100 on testnet/regtest). If the block gets orphaned while immature, its
      credits are cancelled.
   4. Payment: an address whose payable balance is at least --min-payout gets paid with one sendmany for all
      such addresses. Only with --pay; without it, the script prints what it would do.

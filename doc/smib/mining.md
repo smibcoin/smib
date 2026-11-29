@@ -16,7 +16,7 @@ such as the DragonBall A21 and the Matchbox.
 | Block reward | 10,000,000 SMIB, halving every 1,050,000 blocks (about 4 years) |
 | Maximum supply | 21 trillion SMIB |
 | Premine | None. The genesis block pays nothing. |
-| Coinbase maturity | 5,000 blocks (about 7 days) before mined coins can be spent |
+| Coinbase maturity | 720 blocks (about 1 day) before mined coins can be spent |
 | Difficulty adjustment | ASERT, every block |
 
 ## A fair start
