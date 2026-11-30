@@ -69,6 +69,10 @@ table.list{width:100%;border-collapse:collapse;font-size:.9rem}
 pre{background:#0b1730;border:1px solid var(--line);border-radius:6px;padding:12px;white-space:pre-wrap;word-break:break-all;margin:12px 0 8px;font-size:.88rem}
 .copy-row{display:flex;align-items:center;gap:10px}
 .foot{color:var(--muted);font-size:.85rem;padding:8px 16px 30px}
+.social{display:flex;flex-wrap:wrap;gap:10px;margin:6px 0 14px}
+.social-btn{display:inline-flex;align-items:center;gap:8px;padding:8px 14px;border:1px solid var(--line);border-radius:999px;background:var(--card);color:var(--text);text-decoration:none;font-size:.9rem;font-weight:500}
+.social-btn:hover,.social-btn:focus-visible{border-color:var(--gold);color:var(--gold2)}
+.social-btn svg{flex:none}
 .empty{color:var(--muted);font-style:italic}
 @media(max-width:760px){
   .tiles{grid-template-columns:repeat(2,minmax(0,1fr))}
