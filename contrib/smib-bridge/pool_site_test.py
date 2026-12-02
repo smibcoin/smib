@@ -84,6 +84,25 @@ def demo_data(tmp):
     return share_log, db_path, blocks
 
 
+def counter_test(tmp):
+    """More blocks than the recent-blocks list keeps: totals must still count all of them."""
+    import stats_page
+    print("[block counters]")
+    now = time.time()
+    n_old, n_new = 150, stats_page.MAX_BLOCKS + 100   # 150 blocks older than a day, 300 in the last day
+    path = os.path.join(tmp, "many-blocks.jsonl")
+    with open(path, "w") as f:
+        for i in range(n_old + n_new):
+            t = now - 2 * 86400 + i * 60 if i < n_old else now - 86400 + 60 + (i - n_old) * 60
+            f.write(json.dumps({"t": t, "worker": "smibtest:counter.rig", "diff": 1.0, "block": True,
+                                "height": i + 1, "achieved": 2.0, "bdiff": 1.0}) + "\n")
+    st = stats_page.Stats(path)
+    check(len(st.blocks) == stats_page.MAX_BLOCKS, f"recent list capped at {stats_page.MAX_BLOCKS} ({len(st.blocks)})")
+    check(st.blocks_found == n_old + n_new, f"total counts every block ({st.blocks_found} of {n_old + n_new})")
+    got = st.blocks_since(now - 86400)
+    check(got == n_new, f"24 h count is not capped ({got} of {n_new})")
+
+
 def get(path):
     try:
         with urllib.request.urlopen(f"http://127.0.0.1:{SITE}{path}", timeout=15) as r:
@@ -170,6 +189,7 @@ def main():
         pool.wait(10)
         log = open(os.path.join(tmp, "pool.log")).read()
         check("Traceback" not in log, "no tracebacks in the pool log")
+    counter_test(tmp)
     print()
     print("ALL PASSED" if not fails else f"{len(fails)} FAILED: " + "; ".join(fails))
     sys.exit(1 if fails else 0)

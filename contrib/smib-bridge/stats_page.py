@@ -66,6 +66,8 @@ class Stats:
         self.recent = collections.deque()          # (t, worker, diff) in the last HASHRATE_WINDOW
         self.workers = {}                          # worker -> {accepted, rejected, last_share, diff}
         self.blocks = collections.deque(maxlen=MAX_BLOCKS)  # {height, worker, t, achieved, effort, bdiff}
+        self.blocks_found = 0                      # every block in the share log (the list above keeps only the latest)
+        self.block_times = collections.deque()     # times of blocks found in the last 24 h
         self.pool_buckets = collections.OrderedDict()       # bucket start -> summed share difficulty
         self.addr_buckets = {}                     # address -> {bucket start: work}
         self.net_samples = collections.deque()     # (t, network difficulty)
@@ -117,9 +119,18 @@ class Stats:
     def on_block(self, height, worker, achieved, bdiff, t=None):
         """A block found by the pool: record its effort and start a new round."""
         effort = (self.round_work / bdiff) if bdiff else None
-        self.blocks.append({"height": height, "worker": worker, "t": t if t is not None else time.time(),
+        bt = t if t is not None else time.time()
+        self.blocks.append({"height": height, "worker": worker, "t": bt,
                             "achieved": achieved, "effort": effort, "bdiff": bdiff})
+        self.blocks_found += 1
+        self.block_times.append(bt)
         self.round_work = 0.0
+
+    def blocks_since(self, cutoff):
+        """Blocks found at or after `cutoff` (drops older times; only used with the 24 h cutoff)."""
+        while self.block_times and self.block_times[0] < cutoff:
+            self.block_times.popleft()
+        return len(self.block_times)
 
     def on_reject(self, worker):
         # Only count rejects for workers that already have an accepted share: rejected shares cost an attacker
@@ -235,14 +246,14 @@ class Site:
         online = {w for w in rates}
         miners = sum(1 for c in list(self.pool.clients) if getattr(c, "authorized", False))
         now = time.time()
-        blocks_24h = sum(1 for b in st.blocks if b["t"] >= now - 86400)
+        blocks_24h = st.blocks_since(now - 86400)
         last = st.blocks[-1] if st.blocks else None
         status = self.statuses()
         return {
             "updated": now,
             "pool": {"hashrate": rate, "miners": miners, "workers_online": len(online),
                      "addresses_online": len({address_of(w) for w in online}),
-                     "blocks_24h": blocks_24h, "blocks_total": len(st.blocks), "fee_percent": a.fee_percent,
+                     "blocks_24h": blocks_24h, "blocks_total": st.blocks_found, "fee_percent": a.fee_percent,
                      "min_payout": a.min_payout, "stratum_url": a.public_stratum_url or "",
                      "explorer_url": a.explorer_url or "", "website_url": a.website_url or "",
                      "share_of_network": (rate / net["hashrate"]) if net["hashrate"] else None},
