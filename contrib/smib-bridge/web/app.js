@@ -89,7 +89,7 @@
   function chart(svg, points, opts) {
     opts = opts || {};
     while (svg.firstChild) svg.removeChild(svg.firstChild);
-    for (const k of ["ylab", "xlab"]) if (opts[k]) opts[k].textContent = "";
+    for (const k of ["ylab", "xlab", "bdots"]) if (opts[k]) opts[k].textContent = "";
     for (const k of ["now", "vline", "dot", "tip"]) if (opts[k]) opts[k].hidden = true;
     const W = 700, H = Number(svg.getAttribute("viewBox").split(" ")[3]), padT = 10, padB = 4;
     if (!points.length) {
@@ -138,11 +138,19 @@
       "vector-effect": "non-scaling-stroke" }, svg);
     el("path", { d: curve, fill: "none", stroke: "#E3C866", "stroke-width": 2.2, "stroke-linecap": "round", "stroke-linejoin": "round",
       "vector-effect": "non-scaling-stroke" }, svg);
-    // blocks found: small gold ticks along the bottom
-    for (const bt of opts.blocks || []) {
-      if (bt < t0 || bt > t1) continue;
-      el("line", { x1: x(bt), x2: x(bt), y1: H - padB, y2: H - padB - 9, stroke: "#E3C866", "stroke-width": 2, opacity: 0.85,
-        "vector-effect": "non-scaling-stroke" }, svg);
+    // blocks found: round gold dots along the bottom (HTML, so they stay round however the chart is stretched;
+    // dots closer than ~4 px are merged so busy periods don't create hundreds of elements)
+    if (opts.bdots) {
+      opts.bdots.textContent = "";
+      const wpx = svg.getBoundingClientRect().width || 600;
+      let lastPx = -99;
+      for (const bt of (opts.blocks || []).slice().sort((a, b) => a - b)) {
+        if (bt < t0 || bt > t1) continue;
+        const px = (bt - t0) / (t1 - t0) * wpx;
+        if (px - lastPx < 4) continue;
+        lastPx = px;
+        const d = document.createElement("span"); d.style.left = (px / wpx * 100) + "%"; opts.bdots.appendChild(d);
+      }
     }
     // "now" badge at the end of the line
     const last = points[points.length - 1];
@@ -191,7 +199,7 @@
     const now = Date.now() / 1000, cut = now - state.range * 3600;
     const pts = state.hashrate.pool.filter((p) => p[0] >= cut);
     chart($("chart"), pts, { t0: cut, t1: now, network: state.hashrate.network || [], blocks: state.hashrate.blocks || [],
-      tip: $("tip"), ylab: $("chart-y"), xlab: $("chart-x"), now: $("chart-now"), nowV: "chart-now-v",
+      tip: $("tip"), ylab: $("chart-y"), xlab: $("chart-x"), now: $("chart-now"), nowV: "chart-now-v", bdots: $("chart-blocks"),
       vline: $("chart-vline"), dot: $("chart-dot") });
   }
 
