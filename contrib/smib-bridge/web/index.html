@@ -57,8 +57,15 @@
       <div class="card-head"><h2>Pool hashrate</h2>
         <div class="seg" role="group" aria-label="Chart range"><button data-range="6" class="on">6 h</button><button data-range="24">24 h</button></div>
       </div>
-      <div class="chart-wrap"><svg id="chart" viewBox="0 0 700 220" preserveAspectRatio="none" role="img" aria-label="Pool hashrate over time"></svg><div class="tip" id="tip" hidden></div></div>
-      <div class="axis"><span id="ax-left"></span><span id="ax-right">now</span></div>
+      <div class="legend"><span class="lg lg-pool">Pool</span><span class="lg lg-net">Network (from difficulty)</span><span class="lg lg-blk">Blocks found</span></div>
+      <div class="chart-wrap big-chart">
+        <div class="ylabels" id="chart-y" aria-hidden="true"></div>
+        <svg id="chart" viewBox="0 0 700 220" preserveAspectRatio="none" role="img" aria-label="Pool hashrate over time"></svg>
+        <div class="vline" id="chart-vline" hidden></div><div class="hdot" id="chart-dot" hidden></div>
+        <div class="now-badge" id="chart-now" hidden><span class="pulse"></span><span id="chart-now-v"></span></div>
+        <div class="tip" id="tip" hidden></div>
+      </div>
+      <div class="xlabels" id="chart-x" aria-hidden="true"></div>
     </div>
   </section>
 

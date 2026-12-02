@@ -49,54 +49,150 @@
   }
 
   // ---------------------------------------------------------------- chart
+  function el(name, attrs, parent) {
+    const e = document.createElementNS(SVGNS, name);
+    for (const k in attrs) e.setAttribute(k, attrs[k]);
+    if (parent) parent.appendChild(e);
+    return e;
+  }
+  function hhmm(t) { return new Date(t * 1000).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }); }
+  // A round top value for the scale: 1, 2, 2.5 or 5 times a power of ten.
+  function niceMax(m) {
+    if (!(m > 0)) return 1;
+    const step = Math.pow(10, Math.floor(Math.log10(m)));
+    for (const f of [1, 2, 2.5, 5, 10]) if (f * step >= m) return f * step;
+    return 10 * step;
+  }
+  // Smooth line through the points without overshooting (monotone cubic, Fritsch-Carlson).
+  function smoothPath(xy) {
+    const n = xy.length;
+    if (n < 3) return "M" + xy.map((p) => p[0].toFixed(1) + "," + p[1].toFixed(1)).join(" L");
+    const d = [], m = new Array(n);
+    for (let i = 0; i < n - 1; i++) d.push((xy[i + 1][1] - xy[i][1]) / ((xy[i + 1][0] - xy[i][0]) || 1e-9));
+    m[0] = d[0]; m[n - 1] = d[n - 2];
+    for (let i = 1; i < n - 1; i++) m[i] = d[i - 1] * d[i] <= 0 ? 0 : (d[i - 1] + d[i]) / 2;
+    for (let i = 0; i < n - 1; i++) {
+      if (d[i] === 0) { m[i] = 0; m[i + 1] = 0; continue; }
+      const a = m[i] / d[i], b = m[i + 1] / d[i], s = a * a + b * b;
+      if (s > 9) { const t = 3 / Math.sqrt(s); m[i] = t * a * d[i]; m[i + 1] = t * b * d[i]; }
+    }
+    let p = "M" + xy[0][0].toFixed(1) + "," + xy[0][1].toFixed(1);
+    for (let i = 0; i < n - 1; i++) {
+      const h = (xy[i + 1][0] - xy[i][0]) / 3;
+      p += " C" + (xy[i][0] + h).toFixed(1) + "," + (xy[i][1] + m[i] * h).toFixed(1) + " " +
+        (xy[i + 1][0] - h).toFixed(1) + "," + (xy[i + 1][1] - m[i + 1] * h).toFixed(1) + " " +
+        xy[i + 1][0].toFixed(1) + "," + xy[i + 1][1].toFixed(1);
+    }
+    return p;
+  }
+  // opts (all optional): t0/t1 (time range), network [[t, H/s]], blocks [t], tip, ylab, xlab, now, nowV, vline, dot
   function chart(svg, points, opts) {
+    opts = opts || {};
     while (svg.firstChild) svg.removeChild(svg.firstChild);
-    const W = 700, H = Number(svg.getAttribute("viewBox").split(" ")[3]), pad = 6;
+    for (const k of ["ylab", "xlab"]) if (opts[k]) opts[k].textContent = "";
+    for (const k of ["now", "vline", "dot", "tip"]) if (opts[k]) opts[k].hidden = true;
+    const W = 700, H = Number(svg.getAttribute("viewBox").split(" ")[3]), padT = 10, padB = 4;
     if (!points.length) {
-      const t = document.createElementNS(SVGNS, "text");
-      t.setAttribute("x", W / 2); t.setAttribute("y", H / 2); t.setAttribute("text-anchor", "middle");
-      t.setAttribute("fill", "#A9B6CE"); t.setAttribute("font-size", "14"); t.textContent = "No data yet";
-      svg.appendChild(t); return;
+      const t = el("text", { x: W / 2, y: H / 2, "text-anchor": "middle", fill: "#A9B6CE", "font-size": 14 }, svg);
+      t.textContent = "No data yet"; return;
     }
-    const max = Math.max(1, ...points.map((p) => p[1])) * 1.15;
-    const t0 = points[0][0], t1 = points[points.length - 1][0] || t0 + 1;
-    const x = (t) => pad + (t1 === t0 ? W / 2 : (t - t0) / (t1 - t0) * (W - 2 * pad));
-    const y = (v) => H - pad - v / max * (H - 2 * pad);
-    for (let i = 1; i < 4; i++) {
-      const g = document.createElementNS(SVGNS, "line");
-      g.setAttribute("x1", 0); g.setAttribute("x2", W); g.setAttribute("y1", H * i / 4); g.setAttribute("y2", H * i / 4);
-      g.setAttribute("stroke", "rgba(255,255,255,0.07)"); svg.appendChild(g);
+    const t0 = opts.t0 || points[0][0], t1 = Math.max(opts.t1 || points[points.length - 1][0], t0 + 1);
+    const net = (opts.network || []).filter((p) => p[0] <= t1);
+    // the network value in force at time t (it changes only when a block is found)
+    const netAt = (t) => { let v = null; for (const p of net) { if (p[0] <= t) v = p[1]; else break; } return v; };
+    const netIn = net.filter((p) => p[0] >= t0);
+    const startNet = netAt(t0);
+    const top = niceMax(Math.max(1, ...points.map((p) => p[1]), ...netIn.map((p) => p[1]), startNet || 0) * 1.08);
+    const x = (t) => (t - t0) / (t1 - t0) * W;
+    const y = (v) => H - padB - v / top * (H - padT - padB);
+    const pctY = (v) => (y(v) / H * 100) + "%";
+
+    // gridlines + scale labels
+    for (let i = 0; i <= 4; i++) {
+      const v = top * i / 4;
+      if (i > 0) el("line", { x1: 0, x2: W, y1: y(v), y2: y(v), stroke: "rgba(255,255,255,0.07)", "vector-effect": "non-scaling-stroke" }, svg);
+      if (opts.ylab) { const s = document.createElement("span"); s.style.top = pctY(v); s.textContent = i ? rate(v) : "0"; opts.ylab.appendChild(s); }
     }
-    const line = points.map((p) => x(p[0]).toFixed(1) + "," + y(p[1]).toFixed(1)).join(" ");
-    const area = document.createElementNS(SVGNS, "polygon");
-    area.setAttribute("points", x(t0) + "," + (H - pad) + " " + line + " " + x(t1) + "," + (H - pad));
-    area.setAttribute("fill", "rgba(201,162,39,0.15)"); svg.appendChild(area);
-    const pl = document.createElementNS(SVGNS, "polyline");
-    pl.setAttribute("points", line); pl.setAttribute("fill", "none"); pl.setAttribute("stroke", "#C9A227");
-    pl.setAttribute("stroke-width", "2"); pl.setAttribute("vector-effect", "non-scaling-stroke"); svg.appendChild(pl);
-    const lab = document.createElementNS(SVGNS, "text");
-    lab.setAttribute("x", W - 4); lab.setAttribute("y", 14); lab.setAttribute("text-anchor", "end");
-    lab.setAttribute("fill", "#A9B6CE"); lab.setAttribute("font-size", "12"); lab.textContent = "peak " + rate(max / 1.15);
-    svg.appendChild(lab);
-    if (opts && opts.tip) {
-      svg.onmousemove = (ev) => {
-        const r = svg.getBoundingClientRect();
-        const fx = (ev.clientX - r.left) / r.width;
-        const i = Math.max(0, Math.min(points.length - 1, Math.round(fx * (points.length - 1))));
-        const p = points[i], tip = opts.tip;
+    // gold gradient under the curve
+    const gid = svg.id + "-grad", defs = el("defs", {}, svg);
+    const g = el("linearGradient", { id: gid, x1: 0, y1: 0, x2: 0, y2: 1 }, defs);
+    el("stop", { offset: "0%", "stop-color": "#C9A227", "stop-opacity": 0.42 }, g);
+    el("stop", { offset: "100%", "stop-color": "#C9A227", "stop-opacity": 0.02 }, g);
+    const xy = points.map((p) => [x(p[0]), y(p[1])]);
+    const curve = smoothPath(xy);
+    el("path", { d: curve + " L" + xy[xy.length - 1][0].toFixed(1) + "," + (H - padB) + " L" + xy[0][0].toFixed(1) + "," + (H - padB) + " Z",
+      fill: "url(#" + gid + ")" }, svg);
+    // network hashrate (from difficulty): a dashed step line
+    if (net.length) {
+      const pts = [];
+      if (startNet != null) pts.push([0, y(startNet)]);
+      for (const p of netIn) { if (pts.length) pts.push([x(p[0]), pts[pts.length - 1][1]]); pts.push([x(p[0]), y(p[1])]); }
+      if (pts.length) {
+        pts.push([W, pts[pts.length - 1][1]]);
+        el("polyline", { points: pts.map((p) => p[0].toFixed(1) + "," + p[1].toFixed(1)).join(" "), fill: "none", stroke: "#8fb4ff",
+          "stroke-width": 1.6, "stroke-dasharray": "6 5", opacity: 0.9, "vector-effect": "non-scaling-stroke" }, svg);
+      }
+    }
+    // glow + pool line
+    el("path", { d: curve, fill: "none", stroke: "rgba(227,200,102,0.22)", "stroke-width": 7, "stroke-linecap": "round",
+      "vector-effect": "non-scaling-stroke" }, svg);
+    el("path", { d: curve, fill: "none", stroke: "#E3C866", "stroke-width": 2.2, "stroke-linecap": "round", "stroke-linejoin": "round",
+      "vector-effect": "non-scaling-stroke" }, svg);
+    // blocks found: small gold ticks along the bottom
+    for (const bt of opts.blocks || []) {
+      if (bt < t0 || bt > t1) continue;
+      el("line", { x1: x(bt), x2: x(bt), y1: H - padB, y2: H - padB - 9, stroke: "#E3C866", "stroke-width": 2, opacity: 0.85,
+        "vector-effect": "non-scaling-stroke" }, svg);
+    }
+    // "now" badge at the end of the line
+    const last = points[points.length - 1];
+    if (opts.now) {
+      opts.now.hidden = false; opts.now.style.top = pctY(last[1]); text(opts.nowV, rate(last[1]));
+      opts.now.style.transform = y(last[1]) / H < 0.2 ? "translateY(40%)" : "";  // near the top: show it below the line
+    }
+    // time labels
+    if (opts.xlab) {
+      // as many hourly labels as fit: at least ~70 px apart (fewer on a phone)
+      const span = t1 - t0, wpx = svg.getBoundingClientRect().width || 600;
+      const stepH = [1, 2, 3, 4, 6, 12].find((h) => h * 3600 / span * wpx >= 70) || 12, step = stepH * 3600;
+      const d0 = new Date(t0 * 1000); d0.setMinutes(0, 0, 0);
+      for (let t = d0.getTime() / 1000 + step; (t1 - t) / span * wpx > 50; t += step) {  // keep clear of "now"
+        if ((t - t0) / span * wpx < 22) continue;
+        const s = document.createElement("span"); s.style.left = (x(t) / W * 100) + "%";
+        s.textContent = new Date(t * 1000).getMinutes() ? hhmm(t) : new Date(t * 1000).toLocaleTimeString([], { hour: "numeric" });
+        opts.xlab.appendChild(s);
+      }
+      const n = document.createElement("span"); n.className = "last"; n.style.left = "100%"; n.textContent = "now"; opts.xlab.appendChild(n);
+    }
+    // hover: guide line, dot on the curve and a tooltip
+    if (opts.tip) {
+      const show = (ev) => {
+        const r = svg.getBoundingClientRect(), fx = Math.max(0, Math.min(1, (ev.clientX - r.left) / r.width));
+        const t = t0 + fx * (t1 - t0);
+        let p = points[0];
+        for (const q of points) if (Math.abs(q[0] - t) < Math.abs(p[0] - t)) p = q;
+        const px = x(p[0]) / W * 100, tip = opts.tip;
+        if (opts.vline) { opts.vline.hidden = false; opts.vline.style.left = px + "%"; }
+        if (opts.dot) { opts.dot.hidden = false; opts.dot.style.left = px + "%"; opts.dot.style.top = pctY(p[1]); }
+        tip.textContent = "";
+        const h = document.createElement("div"); h.textContent = hhmm(p[0]); tip.appendChild(h);
+        const a = document.createElement("div"); a.textContent = "Pool "; const b = document.createElement("b"); b.textContent = rate(p[1]); a.appendChild(b); tip.appendChild(a);
+        const nv = netAt(p[0]);
+        if (nv != null) { const c = document.createElement("div"); c.className = "tn"; c.textContent = "Network " + rate(nv); tip.appendChild(c); }
         tip.hidden = false;
-        tip.textContent = new Date(p[0] * 1000).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }) + "  " + rate(p[1]);
-        tip.style.left = Math.min(r.width - 130, Math.max(0, ev.clientX - r.left - 60)) + "px";
+        tip.style.left = Math.min(r.width - 150, Math.max(0, px / 100 * r.width + 12)) + "px";
       };
-      svg.onmouseleave = () => { opts.tip.hidden = true; };
+      svg.onpointermove = show; svg.onpointerdown = show;
+      svg.onpointerleave = () => { for (const k of ["vline", "dot", "tip"]) if (opts[k]) opts[k].hidden = true; };
     }
   }
   function drawPoolChart() {
     if (!state.hashrate) return;
-    const cut = Date.now() / 1000 - state.range * 3600;
+    const now = Date.now() / 1000, cut = now - state.range * 3600;
     const pts = state.hashrate.pool.filter((p) => p[0] >= cut);
-    chart($("chart"), pts, { tip: $("tip") });
-    text("ax-left", pts.length ? new Date(pts[0][0] * 1000).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }) : "");
+    chart($("chart"), pts, { t0: cut, t1: now, network: state.hashrate.network || [], blocks: state.hashrate.blocks || [],
+      tip: $("tip"), ylab: $("chart-y"), xlab: $("chart-x"), now: $("chart-now"), nowV: "chart-now-v",
+      vline: $("chart-vline"), dot: $("chart-dot") });
   }
 
   // ---------------------------------------------------------------- pool data
@@ -201,7 +297,7 @@
       s.className = "state " + (r.state === "online" ? "online" : r.state === "offline" ? "offline" : "waiting");
       s.textContent = r.state; cell(tr, "").appendChild(s);
     }
-    chart($("mchart"), m.history, null);
+    chart($("mchart"), m.history, {});
     const pb = $("payouts").tBodies[0]; pb.textContent = "";
     if (!m.payouts.length) { const tr = pb.insertRow(); const td = cell(pb.rows.length ? tr : tr, "No payouts yet.", "empty"); td.colSpan = 3; }
     for (const p of m.payouts) {
@@ -263,6 +359,8 @@
     refreshPool(); refreshHashrate(); refreshLists();
     setInterval(refreshPool, 15000);
     setInterval(refreshHashrate, 60000);
+    let rz = null;
+    window.addEventListener("resize", () => { clearTimeout(rz); rz = setTimeout(drawPoolChart, 150); });
     setInterval(refreshLists, 30000);
     setInterval(() => { if (state.address) lookup(state.address, true); }, 30000);
   }

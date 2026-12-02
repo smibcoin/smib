@@ -149,6 +149,9 @@ def main():
         h = json.loads(get("/api/hashrate")[1])
         check(250 <= len(h["pool"]) <= 290 and max(v for _, v in h["pool"]) > 1e9,
               f"24 h hashrate history ({len(h['pool'])} buckets, peak {max(v for _, v in h['pool']) / 1e9:.1f} GH/s)")
+        day_blocks = [t for _, t, _ in blocks if t >= time.time() - 86400]
+        check(sorted(h.get("blocks", [])) == sorted(round(t) for t in day_blocks),
+              f"chart block markers: the pool's blocks of the last 24 h ({len(h.get('blocks', []))})")
         # the newest complete bucket with shares in it (depending on the time of day, a bucket boundary can leave the
         # one right before the current bucket empty, which made this check divide by zero)
         last_full = next((v for _, v in reversed(h["pool"][:-1]) if v > 0), 1.0)

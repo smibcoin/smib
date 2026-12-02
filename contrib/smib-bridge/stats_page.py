@@ -274,8 +274,10 @@ class Site:
     def api_hashrate(self):
         st = self.pool.stats_page
         st.prune()
+        st.blocks_since(time.time() - 86400)  # drop block times older than 24 h
         return {"bucket": BUCKET, "pool": st.history(st.pool_buckets),
-                "network": [[round(t), d * 2**32 / self.pool.args_spacing] for t, d in st.net_samples]}
+                "network": [[round(t), d * 2**32 / self.pool.args_spacing] for t, d in st.net_samples],
+                "blocks": [round(t) for t in st.block_times]}  # when the pool found blocks (chart markers)
 
     def api_blocks(self):
         st = self.pool.stats_page
