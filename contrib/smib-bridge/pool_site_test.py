@@ -155,6 +155,9 @@ def main():
         check(0.33 < p["pool"]["hashrate"] / last_full < 3,
               f"current hashrate right after a restart matches the chart ({p['pool']['hashrate'] / 1e9:.2f} vs "
               f"{last_full / 1e9:.2f} GH/s)")
+        check(p["pool"]["miners"] == p["pool"]["workers_online"] and p["pool"]["miners"] > 0,
+              f"'Miners online' counts active rigs, not connections ({p['pool']['miners']} rigs, "
+              f"{p['pool']['connections']} connections)")
         sh, nw = p["pool"]["share_of_network"], p["network"]
         check(sh is not None and 0 <= sh <= 1.0, f"share of network is capped at 100% ({sh})")
         check(nw["difficulty"] > 0 and abs(nw["hashrate"] - nw["difficulty"] * 2**32 / nw["block_time"]) < 1,

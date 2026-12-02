@@ -106,7 +106,7 @@
     state.pool = d;
     const p = d.pool, r = d.round, n = d.network;
     text("t-hash", rate(p.hashrate)); text("t-hash-sub", "last 10 minutes");
-    text("t-miners", num(p.miners)); text("t-miners-sub", num(p.workers_online) + " rigs, " + num(p.addresses_online) + " addresses");
+    text("t-miners", num(p.miners)); text("t-miners-sub", "active rigs, " + num(p.addresses_online) + (p.addresses_online === 1 ? " address" : " addresses"));
     text("t-blocks", num(p.blocks_24h)); text("t-blocks-sub", num(p.blocks_total) + " found in total");
     text("t-share", p.share_of_network == null ? "–" : (p.share_of_network * 100).toFixed(p.share_of_network < 0.1 ? 1 : 0) + "%");
     text("effort", pct(r.effort));

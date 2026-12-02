@@ -245,14 +245,17 @@ class Site:
         rate, rates = st.hashrates()
         net = self.chain()
         online = {w for w in rates}
-        miners = sum(1 for c in list(self.pool.clients) if getattr(c, "authorized", False))
+        # "Miners online" counts rigs that sent work in the hashrate window, not open connections: a miner with
+        # backup pool slots pointing here opens several connections (e.g. a Matchbox after a pool restart).
+        connections = sum(1 for c in list(self.pool.clients) if getattr(c, "authorized", False))
+        miners = len(online)
         now = time.time()
         blocks_24h = st.blocks_since(now - 86400)
         last = st.blocks[-1] if st.blocks else None
         status = self.statuses()
         return {
             "updated": now,
-            "pool": {"hashrate": rate, "miners": miners, "workers_online": len(online),
+            "pool": {"hashrate": rate, "miners": miners, "connections": connections, "workers_online": len(online),
                      "addresses_online": len({address_of(w) for w in online}),
                      "blocks_24h": blocks_24h, "blocks_total": st.blocks_found, "fee_percent": a.fee_percent,
                      "min_payout": a.min_payout, "stratum_url": a.public_stratum_url or "",
