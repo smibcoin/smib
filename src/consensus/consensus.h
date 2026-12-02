@@ -63,7 +63,7 @@ static const int64_t ANCESTOR_HASH_IF_ODD = 5040;
 static const unsigned int SMALLEST_MAX_BLOOM_FILTER_SIZE = 36000; // bytes
 
 /** Coinbase transaction outputs can only be spent after this number of new blocks (network rule) */
-static const int COINBASE_MATURITY = 720; // SMIB: about 1 day at 2-minute blocks (Nexa: 5000, about 7 days)
+static const int COINBASE_MATURITY = 180; // SMIB: about 6 hours at 2-minute blocks (Nexa: 5000, about 7 days)
 static const int COINBASE_MATURITY_TESTNET = 100;
 static const int COINBASE_MATURITY_STORMTEST = 5;
 
