@@ -149,10 +149,16 @@ def main():
         h = json.loads(get("/api/hashrate")[1])
         check(250 <= len(h["pool"]) <= 290 and max(v for _, v in h["pool"]) > 1e9,
               f"24 h hashrate history ({len(h['pool'])} buckets, peak {max(v for _, v in h['pool']) / 1e9:.1f} GH/s)")
-        last_full = h["pool"][-2][1]
+        # the newest complete bucket with shares in it (depending on the time of day, a bucket boundary can leave the
+        # one right before the current bucket empty, which made this check divide by zero)
+        last_full = next((v for _, v in reversed(h["pool"][:-1]) if v > 0), 1.0)
         check(0.33 < p["pool"]["hashrate"] / last_full < 3,
               f"current hashrate right after a restart matches the chart ({p['pool']['hashrate'] / 1e9:.2f} vs "
               f"{last_full / 1e9:.2f} GH/s)")
+        sh, nw = p["pool"]["share_of_network"], p["network"]
+        check(sh is not None and 0 <= sh <= 1.0, f"share of network is capped at 100% ({sh})")
+        check(nw["difficulty"] > 0 and abs(nw["hashrate"] - nw["difficulty"] * 2**32 / nw["block_time"]) < 1,
+              "network hashrate still comes from the difficulty (owner's choice: shows whether difficulty has settled)")
         bl = json.loads(get("/api/blocks")[1])["blocks"]
         check(bl and all(b["effort"] is not None for b in bl), "every block has an effort (luck)")
         check({b["status"] for b in bl} >= {"mature", "immature", "orphan"}, "block statuses from the payouts db")

@@ -257,7 +257,9 @@ class Site:
                      "blocks_24h": blocks_24h, "blocks_total": st.blocks_found, "fee_percent": a.fee_percent,
                      "min_payout": a.min_payout, "stratum_url": a.public_stratum_url or "",
                      "explorer_url": a.explorer_url or "", "website_url": a.website_url or "",
-                     "share_of_network": (rate / net["hashrate"]) if net["hashrate"] else None},
+                     # The network figure comes from the difficulty and lags behind sudden hashrate jumps; the pool can't be
+                     # more than the whole network, so cap the share at 100% (the network figure itself stays as is).
+                     "share_of_network": min(1.0, rate / net["hashrate"]) if net["hashrate"] else None},
             "round": {"work": st.round_work, "effort": (st.round_work / net["difficulty"]) if net["difficulty"] else None,
                       "expected_seconds": (net["difficulty"] * 2**32 / rate) if rate else None,
                       "since": last["t"] if last else st.started},
