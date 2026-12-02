@@ -5,7 +5,9 @@ and checks the pool's answers. Run the pool with a tiny share difficulty, e.g.
     echelon_bridge.py --start-diff 1e-7 --min-diff 1e-9 --retarget 3600
 Usage: cpu_miner_test.py [host] [port] [shares]
 Checks: valid share accepted; same share again -> 22 duplicate; random nonce -> 23 low difficulty;
-after the tip changes, a share for the old job -> 21 stale (only checked when a share was a block).
+after the tip changes, a share for the old job is credited as late within the pool's --stale-grace (default 5 s)
+and -> 21 stale after it (only checked when a share was a block). The grace logic itself is covered without a
+node by stale_grace_test.py.
 """
 import json
 import os
@@ -106,29 +108,27 @@ def mine(job, diff):
             return nonce.hex(), tries, nexapow.difficulty_of(v)
 
 
+GRACE = float(os.environ.get("STALE_GRACE", "5"))  # the pool's --stale-grace
 blocks_job = None
+t_tip = None  # when the share that moved the tip on was answered
 for i in range(want):
     job = state["job"]
     t0 = time.time()
     nonce_hex, tries, achieved = mine(job, state["diff"])
     r = reply(send("mining.submit", [WORKER, job[0], nonce_hex, job[3]]))
+    t_answer = time.time()
     check(f"share {i + 1} accepted", r.get("result") is True and r.get("error") is None,
           f"{tries} tries, {time.time() - t0:.1f}s, achieved diff {achieved:.3g}, reply {r.get('error')}")
     if i == 0:
-        # If that share was also a block (regtest), the pool retires its job: then the right answer to
-        # anything else on that job is 21 (stale), not 22/23.
-        was_block = nexapow.pow_value(bytes.fromhex(job[1]), bytes.fromhex(nonce_hex)) <= \
-            nexapow.bits_to_target(int(job[2], 16))
-        dup_code, low_code = (21, 21) if was_block else (22, 23)
+        # Even if that share was a block (regtest), its job stays known for the grace period, so the answers
+        # are still 22 (duplicate) and 23 (low difficulty).
         r = reply(send("mining.submit", [WORKER, job[0], nonce_hex, job[3]]))
-        check(f"same share again -> {dup_code} {'stale (job used by the block)' if was_block else 'duplicate'}",
-              (r.get("error") or [None])[0] == dup_code, str(r.get("error")))
+        check("same share again -> 22 duplicate", (r.get("error") or [None])[0] == 22, str(r.get("error")))
         bad = extranonce + os.urandom(8).hex()
         v = nexapow.pow_value(bytes.fromhex(job[1]), bytes.fromhex(bad))
         if v is not None and v > nexapow.target_for_difficulty(state["diff"]):
             r = reply(send("mining.submit", [WORKER, job[0], bad, job[3]]))
-            check(f"random nonce -> {low_code} {'stale (job used by the block)' if was_block else 'low difficulty'}",
-                  (r.get("error") or [None])[0] == low_code, str(r.get("error")))
+            check("random nonce -> 23 low difficulty", (r.get("error") or [None])[0] == 23, str(r.get("error")))
     # Was it a block? Then the pool fetches new work for a new tip; collect it.
     s.settimeout(3)
     try:
@@ -138,12 +138,19 @@ for i in range(want):
         pass
     s.settimeout(30)
     if state["job"][0] != job[0] and blocks_job is None:
-        blocks_job = job
+        blocks_job, t_tip = job, t_answer
 
 if blocks_job is not None:
+    # Within the grace period a share for the old job is credited (late); after it, it is stale.
     nonce_hex, _, _ = mine(blocks_job, state["diff"])
+    if time.time() - t_tip < GRACE - 1:
+        r = reply(send("mining.submit", [WORKER, blocks_job[0], nonce_hex, blocks_job[3]]))
+        check("share for the old job within the grace period -> accepted (late)",
+              r.get("result") is True and r.get("error") is None, str(r.get("error")))
+        nonce_hex, _, _ = mine(blocks_job, state["diff"])
+    time.sleep(max(0.0, t_tip + GRACE + 1 - time.time()))
     r = reply(send("mining.submit", [WORKER, blocks_job[0], nonce_hex, blocks_job[3]]))
-    check("share for a job from before the new tip -> 21 stale", (r.get("error") or [None])[0] == 21, str(r.get("error")))
+    check("share for the old job after the grace period -> 21 stale", (r.get("error") or [None])[0] == 21, str(r.get("error")))
 
 print("ALL PASSED" if not failures else f"{len(failures)} FAILED: {failures}")
 sys.exit(1 if failures else 0)

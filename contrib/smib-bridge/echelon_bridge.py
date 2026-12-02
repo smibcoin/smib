@@ -122,6 +122,10 @@ class Pool:
         self.args = args
         self.clients = set()
         self.jobs = {}  # job_id -> Job (only jobs for the current tip)
+        # Jobs of the previous tip, kept for --stale-grace seconds after a new block: a share a miner sent just
+        # before it got the new work is still real work, so it is credited ("late"), but it can never be a block.
+        self.prev_jobs = {}
+        self.prev_until = 0.0
         self.current = None  # newest Job
         self.current_time = 0.0  # when self.current was made
         self.tip = None
@@ -129,7 +133,7 @@ class Pool:
         self.extranonce_counter = 0
         self.refresh_event = asyncio.Event()
         self.block_diff = 0.0
-        self.stats = {"shares": 0, "blocks": 0, "low": 0, "stale": 0, "dup": 0, "node_rejected": 0}
+        self.stats = {"shares": 0, "blocks": 0, "low": 0, "stale": 0, "dup": 0, "late": 0, "node_rejected": 0}
         self.work = {}  # worker -> credited difficulty since the last STATS line
         self.stats_page = stats_page.Stats(args.share_log)  # read the log before appending to it
         self.chain_info = None  # latest getblockchaininfo, for the stats page
@@ -140,6 +144,27 @@ class Pool:
         self.pow_pool = concurrent.futures.ThreadPoolExecutor(max_workers=2, thread_name_prefix="pow")
         self.conns_by_ip = {}  # ip -> open connections (for --max-conns-per-ip)
         self.refused_logged = 0.0  # last time a refused connection was logged (rate limit)
+
+    def retire_jobs(self, extra=None):
+        """The tip moved on: keep the current jobs (and `extra`) for the grace period, then start fresh."""
+        old = dict(self.jobs)
+        if extra is not None:
+            old[extra.job_id] = extra
+        self.jobs.clear()
+        grace = getattr(self.args, "stale_grace", 0) or 0
+        if grace > 0 and old:
+            self.prev_jobs, self.prev_until = old, time.time() + grace
+        else:
+            self.prev_jobs, self.prev_until = {}, 0.0
+
+    def grace_job(self, job_id):
+        """A previous-tip job still inside the grace period, or None."""
+        if not self.prev_jobs:
+            return None
+        if time.time() > self.prev_until:
+            self.prev_jobs = {}  # grace over: free them
+            return None
+        return self.prev_jobs.get(job_id)
 
     # ---------- node side ----------
     async def rpc(self, method, params=None):
@@ -175,7 +200,8 @@ class Pool:
         if new_tip:
             if self.tip is not None:
                 log.info("new chain tip %s (height %d): older jobs are now stale", tip[:16], height - 1)
-            self.jobs.clear()
+            if self.jobs:  # (if this pool found the block, its jobs were already retired in submit())
+                self.retire_jobs()
             self.tip = tip
             try:  # keep the stats page's chain height/difficulty current
                 self.chain_info = await self.rpc("getblockchaininfo")
@@ -212,6 +238,10 @@ class Pool:
         self.stats["shares"] += 1
         nonce_hex = nonce.hex()
         job = self.jobs.get(job_id)
+        late = False
+        if job is None:  # a previous-tip job still in its grace period: credit the work, never a block
+            job = self.grace_job(job_id)
+            late = job is not None
         if job is None:
             self.stats["stale"] += 1
             client.rejected += 1
@@ -226,9 +256,17 @@ class Pool:
             return [22, "Duplicate share", None]
 
         powv = await asyncio.get_running_loop().run_in_executor(self.pow_pool, nexapow.pow_value, job.commitment, nonce)
-        if job_id not in self.jobs:  # the tip changed while the PoW was being checked
+        if not late and job_id not in self.jobs:  # the tip changed while the PoW was being checked
+            late = self.grace_job(job_id) is job
+            if not late:
+                self.stats["stale"] += 1
+                client.rejected += 1
+                self.stats_page.on_reject(client.worker)
+                return [21, "Job not found (stale)", None]
+        if late and self.grace_job(job_id) is not job:  # the grace period ended while the PoW was being checked
             self.stats["stale"] += 1
             client.rejected += 1
+            self.stats_page.on_reject(client.worker)
             return [21, "Job not found (stale)", None]
         if nonce in job.nonces:  # the same nonce was submitted twice at once (checked in parallel)
             self.stats["dup"] += 1
@@ -249,11 +287,15 @@ class Pool:
 
         job.nonces.add(nonce)  # only valid shares are remembered (16 bytes each), so junk can't fill memory
         achieved = nexapow.difficulty_of(powv)
-        is_block = powv <= job.block_target
+        is_block = powv <= job.block_target and not late  # a late share's block height is already taken
         client.accepted += 1
+        if late:
+            self.stats["late"] += 1
         self.work[client.worker] = self.work.get(client.worker, 0.0) + share_diff
         entry = {"t": round(time.time(), 3), "worker": client.worker, "diff": share_diff,
                  "achieved": float(f"{achieved:.6g}"), "height": job.height, "job": job_id, "block": is_block}
+        if late:
+            entry["late"] = True
         if is_block:
             entry["bdiff"] = self.block_diff  # network difficulty, for the round's effort (luck) on the pool site
         self.share_log.write(json.dumps(entry) + "\n")
@@ -269,9 +311,10 @@ class Pool:
             self.jobs.pop(job_id, None)
             self.refresh_event.set()
             if res is None or (isinstance(res, dict) and not res.get("result")):
-                # The tip moves on: every other job for this height is stale now. Clearing them stops a second
-                # "block" share at the same height from reaching the node or the share log.
-                self.jobs.clear()
+                # The tip moves on: every other job for this height is stale now. Retiring them stops a second
+                # "block" share at the same height from reaching the node or the share log (late shares on them
+                # are still credited as work for the grace period, but are never blocks).
+                self.retire_jobs(extra=job)
                 self.stats["blocks"] += 1
                 self.stats_page.on_block(job.height, client.worker, achieved, self.block_diff)
                 log.info("*** BLOCK ACCEPTED *** height=%d from %s  achieved difficulty %.4g (block %.4g)  nonce=%s",
@@ -305,9 +348,9 @@ class Pool:
             rates = ", ".join(f"{w} {d * 2**32 / span / 1e6:.0f} MH/s" for w, d in sorted(self.work.items()))
             self.work.clear()
             s = self.stats
-            log.info("STATS miners=%d shares=%d blocks=%d low=%d stale=%d dup=%d node_rejected=%d | "
+            log.info("STATS miners=%d shares=%d blocks=%d low=%d stale=%d late=%d dup=%d node_rejected=%d | "
                      "chain height=%s difficulty=%s | last %.0fs: %s",
-                     len(self.clients), s["shares"], s["blocks"], s["low"], s["stale"], s["dup"],
+                     len(self.clients), s["shares"], s["blocks"], s["low"], s["stale"], s["late"], s["dup"],
                      s["node_rejected"], h, diff, span, rates or "no shares")
 
 
@@ -546,6 +589,9 @@ async def main():
     p.add_argument("--share-interval", type=float, default=10, help="target seconds between shares per miner")
     p.add_argument("--retarget", type=float, default=30, help="seconds between vardiff adjustments")
     p.add_argument("--poll", type=float, default=2, help="seconds between chain-tip checks")
+    p.add_argument("--stale-grace", type=float, default=5,
+                   help="after a new block, still credit shares for the previous block's work for this many seconds "
+                        "(late shares: credited as work, never submitted as blocks); 0 = reject them as stale")
     p.add_argument("--job-refresh", type=float, default=120,
                    help="with no new block, send a refreshed template (new transactions) at most this often, "
                         "in seconds; 0 = only on a new block (default 120)")

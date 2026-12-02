@@ -80,6 +80,7 @@ jobs:
         run: |
           python3 contrib/smib-bridge/payouts_test.py
           python3 contrib/smib-bridge/payouts_safety_test.py
+          python3 contrib/smib-bridge/stale_grace_test.py
           python3 contrib/smib-explorer/explorer_test.py
           python3 contrib/smib-seeder/seeder_test.py --live
           contrib/smib-bridge/testnet.sh start
