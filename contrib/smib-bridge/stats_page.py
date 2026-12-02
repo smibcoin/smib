@@ -4,7 +4,8 @@ Public pool website for the SMIB pool (served by echelon_bridge.py; standard lib
     GET /                     the pool site (web/index.html + web/app.js + web/style.css; no inline scripts)
     GET /api/pool             pool + round + network + latest block (for the banner)
     GET /api/hashrate         24 h of pool hashrate (5-minute buckets) and network difficulty samples
-    GET /api/blocks           recent blocks found by the pool, with effort (luck) and payout status
+    GET /api/blocks           recent blocks found by the pool, with finder, effort (luck) and payout status
+    GET /api/blocks/mature    the latest matured blocks (from the payouts database)
     GET /api/top              top miners over 24 h (addresses shortened on the server)
     GET /api/miner/<address>  one address: rigs (with offline warnings), hashrate history, balance, payouts
 
@@ -280,6 +281,13 @@ class Site:
                             "reward": (rewards.get(b["height"]) or 0) / 100 if rewards.get(b["height"]) else None}
                            for b in list(reversed(st.blocks))[:30]]}
 
+    def api_blocks_mature(self):
+        """The latest matured blocks, from the payouts database (the in-memory list only holds recent blocks)."""
+        rows = read_db(self.pool.args.payout_db, "SELECT height, share_t, worker, reward FROM blocks "
+                                                 "WHERE status = 'mature' ORDER BY height DESC LIMIT 30")
+        return {"blocks": [{"height": h, "t": t, "finder": short(address_of(w or "")), "effort": None,
+                            "status": "mature", "reward": (r / 100) if r else None} for h, t, w, r in rows]}
+
     def api_top(self):
         st = self.pool.stats_page
         st.prune()
@@ -362,6 +370,8 @@ async def serve(pool, host, port, log):
             return "200 OK", "application/json", site.cached("hashrate", site.api_hashrate), "no-store"
         if path == "/api/blocks":
             return "200 OK", "application/json", site.cached("blocks", site.api_blocks), "no-store"
+        if path == "/api/blocks/mature":
+            return "200 OK", "application/json", site.cached("blocks_mature", site.api_blocks_mature), "no-store"
         if path == "/api/top":
             return "200 OK", "application/json", site.cached("top", site.api_top), "no-store"
         if path.startswith("/api/miner/"):

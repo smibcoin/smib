@@ -110,8 +110,9 @@
 
   <div class="grid2">
     <section id="blocks" class="card" aria-label="Recent blocks">
-      <div class="card-head"><h2>Recent blocks</h2></div>
-      <div class="table-wrap"><table class="list" id="blocks-t"><thead><tr><th>Height</th><th>Found</th><th class="num">Effort</th><th>Status</th></tr></thead><tbody></tbody></table></div>
+      <div class="card-head"><h2>Recent blocks</h2>
+        <div class="seg" id="bf" role="group" aria-label="Show blocks"><button data-bf="all" class="on" aria-pressed="true">All</button><button data-bf="immature" aria-pressed="false">Immature</button><button data-bf="mature" aria-pressed="false">Mature</button></div></div>
+      <div class="table-wrap"><table class="list" id="blocks-t"><thead><tr><th>Height</th><th>Found</th><th>Miner</th><th class="num">Effort</th><th>Status</th></tr></thead><tbody></tbody></table></div>
     </section>
     <section class="card" aria-label="Top miners">
       <div class="card-head"><h2>Top miners, 24 h</h2></div>

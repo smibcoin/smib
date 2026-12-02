@@ -156,9 +156,15 @@ def main():
         bl = json.loads(get("/api/blocks")[1])["blocks"]
         check(bl and all(b["effort"] is not None for b in bl), "every block has an effort (luck)")
         check({b["status"] for b in bl} >= {"mature", "immature", "orphan"}, "block statuses from the payouts db")
+        check(all(b.get("finder") and "…" in b["finder"] for b in bl), "every block shows its (shortened) finder")
+        mat = json.loads(get("/api/blocks/mature")[1])["blocks"]
+        check(mat and all(b["status"] == "mature" and b.get("finder") for b in mat)
+              and [b["height"] for b in mat] == sorted((b["height"] for b in mat), reverse=True),
+              f"/api/blocks/mature lists only matured blocks, newest first, with finder ({len(mat)})")
         top = json.loads(get("/api/top")[1])["miners"]
         check(len(top) == 3 and top[0]["hashrate"] > top[-1]["hashrate"], "top miners sorted by 24 h hashrate")
-        public = get("/api/pool")[1] + get("/api/blocks")[1] + get("/api/top")[1] + get("/api/hashrate")[1]
+        public = (get("/api/pool")[1] + get("/api/blocks")[1] + get("/api/blocks/mature")[1] + get("/api/top")[1]
+                  + get("/api/hashrate")[1])
         check(not any(a.encode() in public for a in (A, B, C)), "no full address of any miner in public answers")
 
         print("[my miner]")

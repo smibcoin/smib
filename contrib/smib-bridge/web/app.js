@@ -135,12 +135,18 @@
   }
   async function refreshLists() {
     try {
-      const b = await api("/api/blocks"), tb = $("blocks-t").tBodies[0];
+      const f = state.blockFilter || "all";
+      const b = await api(f === "mature" ? "/api/blocks/mature" : "/api/blocks"), tb = $("blocks-t").tBodies[0];
+      const rows = f === "immature" ? b.blocks.filter(x => x.status === "immature") : b.blocks;
       tb.textContent = "";
-      if (!b.blocks.length) { const tr = tb.insertRow(); const td = cell(tr, "No blocks yet. The first one could be yours.", "empty"); td.colSpan = 4; }
-      for (const x of b.blocks.slice(0, 15)) {
+      if (!rows.length) {
+        const msg = f === "mature" ? "No matured blocks yet. New blocks mature after the maturity period."
+          : f === "immature" ? "No immature blocks right now." : "No blocks yet. The first one could be yours.";
+        const tr = tb.insertRow(); const td = cell(tr, msg, "empty"); td.colSpan = 5;
+      }
+      for (const x of rows.slice(0, 15)) {
         const tr = tb.insertRow();
-        cell(tr, num(x.height)); cell(tr, ago(x.t));
+        cell(tr, num(x.height)); cell(tr, ago(x.t)); cell(tr, x.finder || "–", "mono");
         const e = cell(tr, "", "num");
         if (x.effort != null) pill(e, pct(x.effort), x.effort < 1 ? "lucky" : "unlucky"); else e.textContent = "–";
         pill(cell(tr, ""), x.status, x.status);
@@ -240,9 +246,15 @@
       try { await navigator.clipboard.writeText($("s-out").textContent); text("copied", "Copied"); }
       catch (e) { const r = document.createRange(); r.selectNodeContents($("s-out")); const s = getSelection(); s.removeAllRanges(); s.addRange(r); text("copied", "Selected: press Ctrl+C to copy"); }
     });
-    document.querySelectorAll(".seg button").forEach((b) => b.addEventListener("click", () => {
-      document.querySelectorAll(".seg button").forEach((x) => x.classList.toggle("on", x === b));
+    document.querySelectorAll(".seg button[data-range]").forEach((b) => b.addEventListener("click", () => {
+      document.querySelectorAll(".seg button[data-range]").forEach((x) => x.classList.toggle("on", x === b));
       state.range = Number(b.dataset.range); drawPoolChart();
+    }));
+    document.querySelectorAll("#bf button").forEach((b) => b.addEventListener("click", () => {
+      document.querySelectorAll("#bf button").forEach((x) => {
+        x.classList.toggle("on", x === b); x.setAttribute("aria-pressed", x === b ? "true" : "false");
+      });
+      state.blockFilter = b.dataset.bf; refreshLists();
     }));
     const fromHash = decodeURIComponent((location.hash.match(/^#miner=(.+)$/) || [])[1] || "");
     const start = ADDRESS.test(fromHash) ? fromHash : storeGet("smib-pool-address");
