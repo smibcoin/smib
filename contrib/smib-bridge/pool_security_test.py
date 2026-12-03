@@ -151,7 +151,8 @@ def main():
         good = m.mine()
         job = m.job[0]
         check(m.submit(job, good, m.job[3])["result"] is True, "a real share is accepted")
-        check(err_code(m.submit(job, good, m.job[3])) == 22, "the same share again: 22 duplicate")
+        # A repeat is answered OK (firmware re-sends; an error would alarm miners) but must never be credited twice.
+        check(m.submit(job, good, m.job[3])["result"] is True, "the same share again: answered OK (credit checked below)")
         ext, rest = good[:16], good[16:]
         variants = {
             "classic layout with a space": [job, "", "t", " " + rest],
@@ -162,7 +163,9 @@ def main():
         }
         for label, params in variants.items():
             r = m.submit(*params)
-            check(r["result"] is not True, f"replay ({label}): not accepted (error {err_code(r)})")
+            with open(share_log) as f:
+                credited = sum(1 for line in f if line.strip())
+            check(credited == 1, f"replay ({label}): not credited again (reply {r.get('result')}/{err_code(r)})")
         with open(share_log) as f:
             credited = sum(1 for line in f if line.strip())
         check(credited == 1, f"the share was credited exactly once in the share log (lines: {credited})")

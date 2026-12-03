@@ -166,6 +166,15 @@ class Pool:
             return None
         return self.prev_jobs.get(job_id)
 
+    def repeat_share(self, client, job_id):
+        """The exact share this connection already sent (and was credited for). Some firmware (Matchbox) re-sends
+        a share now and then, and a "Duplicate share" error alarms miners although nothing was lost. The nonce
+        contains this connection's own extranonce, so only the miner that found it can repeat it: answer OK but
+        credit nothing (no share log entry, no accepted/rejected count). Counted as "dup" in the STATS line."""
+        self.stats["dup"] += 1
+        log.info("repeat share from %s (job %s): answered OK, not credited again", client.worker, safe(job_id))
+        return None
+
     # ---------- node side ----------
     async def rpc(self, method, params=None):
         return await asyncio.to_thread(self.node.call, method, params)
@@ -249,11 +258,7 @@ class Pool:
             log.debug("stale share from %s (job %s no longer current)", client.worker, safe(job_id))
             return [21, "Job not found (stale)", None]
         if nonce in job.nonces:
-            self.stats["dup"] += 1
-            client.rejected += 1
-            self.stats_page.on_reject(client.worker)
-            log.info("duplicate share from %s (job %s)", client.worker, job_id)
-            return [22, "Duplicate share", None]
+            return self.repeat_share(client, job_id)
 
         powv = await asyncio.get_running_loop().run_in_executor(self.pow_pool, nexapow.pow_value, job.commitment, nonce)
         if not late and job_id not in self.jobs:  # the tip changed while the PoW was being checked
@@ -269,9 +274,7 @@ class Pool:
             self.stats_page.on_reject(client.worker)
             return [21, "Job not found (stale)", None]
         if nonce in job.nonces:  # the same nonce was submitted twice at once (checked in parallel)
-            self.stats["dup"] += 1
-            client.rejected += 1
-            return [22, "Duplicate share", None]
+            return self.repeat_share(client, job_id)
 
         # Accept against the easier of the miner's current and previous share difficulty, since a
         # difficulty change and a share for the old difficulty can cross on the wire.

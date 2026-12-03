@@ -4,7 +4,7 @@ CPU test miner for the SMIB Echelon pool. Mines real (tiny-difficulty) shares wi
 and checks the pool's answers. Run the pool with a tiny share difficulty, e.g.
     echelon_bridge.py --start-diff 1e-7 --min-diff 1e-9 --retarget 3600
 Usage: cpu_miner_test.py [host] [port] [shares]
-Checks: valid share accepted; same share again -> 22 duplicate; random nonce -> 23 low difficulty;
+Checks: valid share accepted; same share again -> OK but not credited again; random nonce -> 23 low difficulty;
 after the tip changes, a share for the old job is credited as late within the pool's --stale-grace (default 5 s)
 and -> 21 stale after it (only checked when a share was a block). The grace logic itself is covered without a
 node by stale_grace_test.py.
@@ -123,7 +123,8 @@ for i in range(want):
         # Even if that share was a block (regtest), its job stays known for the grace period, so the answers
         # are still 22 (duplicate) and 23 (low difficulty).
         r = reply(send("mining.submit", [WORKER, job[0], nonce_hex, job[3]]))
-        check("same share again -> 22 duplicate", (r.get("error") or [None])[0] == 22, str(r.get("error")))
+        check("same share again -> answered OK (repeat, not credited again)",
+              r.get("result") is True and r.get("error") is None, str(r.get("error")))
         bad = extranonce + os.urandom(8).hex()
         v = nexapow.pow_value(bytes.fromhex(job[1]), bytes.fromhex(bad))
         if v is not None and v > nexapow.target_for_difficulty(state["diff"]):

@@ -8,7 +8,7 @@ it is credited ("late"), but it must never be treated as a block. Checks:
   - normal shares are accepted and not late
   - after the tip moves on, shares for the previous work are credited as late (share log: late, block false)
   - a late share that would meet the block target is NOT submitted to the node and not counted as a block
-  - duplicates on previous-tip work are still rejected (22)
+  - a repeat of a credited share (also on previous-tip work) is answered OK but never credited twice
   - after the grace period, previous-tip shares are rejected as stale (21) and the old work is freed
   - --stale-grace 0 rejects them immediately
   - when the pool finds a block, other shares on that height's work are late (never a second block)
@@ -112,8 +112,10 @@ async def main():
     check(r is None and pool.stats["late"] == 1, "share for the previous block's work is credited (late)")
     check(e.get("late") is True and e.get("block") is False and e["job"] == j1.job_id,
           "share log: late=true, block=false, previous job")
+    n_log, acc = len(log_lines(path)), c.accepted
     r = await pool.submit(c, j1.job_id, n_late)
-    check(r and r[0] == 22, f"same late share again -> 22 duplicate ({r})")
+    check(r is None and len(log_lines(path)) == n_log and c.accepted == acc and pool.stats["dup"] == 1,
+          f"same late share again -> answered OK but not credited again ({r})")
     r = await pool.submit(c, j2.job_id, nonce(j2))
     check(r is None and not log_lines(path)[-1].get("late"), "share for the new work: normal, not late")
 
