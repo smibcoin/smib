@@ -38,6 +38,10 @@ NETWORKS = {  # rpc port, data dir, address prefix
     "testnet": (7329, "~/.smib/testnet", "smibtest"),
     "regtest": (18532, "~/.smib/regtest", "smibreg"),
 }
+HALVING_INTERVAL = {"mainnet": 1_050_000, "testnet": 1_050_000, "regtest": 150}  # nSubsidyHalvingInterval
+INITIAL_SUBSIDY = 10_000_000 * COIN  # consensus.initialSubsidy (base units), same on all three networks
+TARGET_SPACING = 120  # seconds (nPowTargetSpacing)
+AVG_WINDOW = 720  # blocks used for the recent average block time (about a day)
 HEX64 = re.compile(r"[0-9a-fA-F]{64}")  # always used with fullmatch (a "$" would also accept a trailing newline)
 ADDRESS = re.compile(r"(smib|smibtest|smibreg):[02-9ac-hj-np-z]{20,200}")
 HEIGHT = re.compile(r"[0-9]{1,10}")
@@ -297,6 +301,25 @@ def ago(t):
     return f"{d} s ago"
 
 
+def fmt_span(sec):
+    """Rough duration: '3 y 362 d', '12 d 4 h', '5 h 20 min', '7 min'."""
+    sec = max(0, int(sec))
+    d, rem = divmod(sec, 86400)
+    if d >= 365:
+        y, d = divmod(d, 365)
+        return f"{y} y {d} d"
+    if d:
+        return f"{d} d {rem // 3600} h"
+    if sec >= 3600:
+        return f"{sec // 3600} h {sec % 3600 // 60} min"
+    return f"{max(1, sec // 60)} min"
+
+
+def subsidy(height, interval):
+    halvings = height // interval
+    return 0 if halvings >= 64 else INITIAL_SUBSIDY >> halvings
+
+
 def utc(t):
     return time.strftime("%Y-%m-%d %H:%M:%S UTC", time.gmtime(t)) if t else ""
 
@@ -371,6 +394,7 @@ class Explorer:
              "node_height": self.indexer.status.get("node_height"), "node_ok": self.indexer.status.get("node_ok"),
              "tip_hash": tip["hash"] if tip else None, "tip_time": tip["time"] if tip else None,
              "difficulty": tip["difficulty"] if tip else None}
+        s["halving"] = self.halving(db, tip)
         try:
             info = self.web_rpc("getblockchaininfo")
             s["supply_sat"] = int(info.get("coinsupply", 0))
@@ -380,6 +404,24 @@ class Explorer:
         except Exception:
             s["node_ok"] = False
         return s
+
+    def halving(self, db, tip):
+        """Next halving from the index alone: its height, blocks to go, and an ETA from the recent average block
+        time (the last AVG_WINDOW blocks; the 2-minute target until there are 10 blocks to average)."""
+        interval = HALVING_INTERVAL.get(self.network)
+        if not tip or not interval:
+            return None
+        h = tip["height"]
+        at = (h // interval + 1) * interval
+        left = at - h
+        avg, measured = TARGET_SPACING, False
+        h0 = max(0, h - AVG_WINDOW)
+        old = db.execute("SELECT time FROM blocks WHERE height=?", (h0,)).fetchone()
+        if old and h - h0 >= 10 and tip["time"] and old["time"] and tip["time"] > old["time"]:
+            avg, measured = (tip["time"] - old["time"]) / (h - h0), True
+        return {"height": at, "blocks_left": left, "avg_block_time": round(avg, 1), "avg_measured": measured,
+                "avg_window": h - h0 if measured else 0, "eta": int(tip["time"] + left * avg) if tip["time"] else None,
+                "reward_now_sat": subsidy(h + 1, interval), "reward_after_sat": subsidy(at, interval)}
 
     def block(self, key):
         db = self.db()
@@ -513,11 +555,20 @@ class Explorer:
             stat("Unconfirmed txs", s.get("txpool", "–")),
             stat("Last block", ago(s["tip_time"]) or "–"),
         ])
+        hv = s.get("halving")
+        halving = ""
+        if hv:
+            when = f'in about {fmt_span(hv["eta"] - time.time())}, around {time.strftime("%Y-%m-%d", time.gmtime(hv["eta"]))}' if hv["eta"] else ""
+            basis = (f'average block time {hv["avg_block_time"] / 60:.1f} min over the last {hv["avg_window"]:,} blocks'
+                     if hv["avg_measured"] else "assuming 2-minute blocks")
+            halving = (f'<h2>Next halving</h2><p class="note">Block {link_block(hv["height"])}: <strong>{hv["blocks_left"]:,}</strong> blocks to go, '
+                       f'{e(when)} ({e(basis)}). Block reward then: {fmt_smib(hv["reward_now_sat"])} → '
+                       f'{fmt_smib(hv["reward_after_sat"])} SMIB.</p>')
         rows = "".join(
             f'<tr><td>{link_block(b["height"])}</td><td class="mono hide-sm"><a href="/block/{e(b["hash"])}">{e(b["hash"][:20])}…</a></td>'
             f'<td>{e(ago(b["time"]))}</td><td class="num">{b["txcount"]}</td><td class="num">{fmt_smib(b["reward"])}</td>'
             f'<td class="num hide-sm">{b["size"]:,} B</td></tr>' for b in blocks)
-        body = (f'<h1>SMIB {e(self.network)}</h1>{behind}<div class="stats">{cards}</div><h2>Latest blocks</h2>'
+        body = (f'<h1>SMIB {e(self.network)}</h1>{behind}<div class="stats">{cards}</div>{halving}<h2>Latest blocks</h2>'
                 f'<div class="scroll"><table><tr><th>Height</th><th class="hide-sm">Hash</th><th>Age</th><th class="num">Txs</th>'
                 f'<th class="num">Reward (SMIB)</th><th class="num hide-sm">Size</th></tr>{rows}</table></div>')
         return self.page("Home", body)

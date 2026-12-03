@@ -199,6 +199,14 @@ def main():
         check(st == 200 and json.loads(body)["balance"] == want_b, "API address balance matches the node")
         st, body, _ = get(base, "/api/stats")
         check(st == 200 and json.loads(body)["indexed_height"] == h, "API stats")
+        hv = json.loads(body)["halving"]
+        tipb = ix.db.execute("SELECT reward, fees FROM blocks WHERE height=?", (h,)).fetchone()
+        check(hv["height"] == (h // 150 + 1) * 150 and hv["blocks_left"] == hv["height"] - h
+              and X.subsidy(h, 150) == tipb[0] - tipb[1] and hv["reward_after_sat"] * 2 == X.subsidy(hv["height"] - 1, 150),
+              "halving: next height, blocks left, and reward match the chain")
+        st, body, _ = get(base, "/")
+        check(st == 200 and "Next halving" in body and f'{hv["blocks_left"]:,}</strong> blocks to go' in body,
+              "home page shows the halving countdown")
         opener = urllib.request.build_opener(NoRedirect)
         try:
             opener.open(base + f"/search?q={h}")
