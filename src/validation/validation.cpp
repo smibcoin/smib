@@ -16,6 +16,7 @@
 #include "consensus/adaptive_blocksize.h"
 #include "consensus/grouptokens.h"
 #include "consensus/merkle.h"
+#include "consensus/consensus.h"
 #include "consensus/tx_verify.h"
 #include "daa.h"
 #include "dosman.h"
@@ -1987,6 +1988,10 @@ int32_t UnlimitedComputeBlockVersion(const CBlockIndex *pindexPrev, const Consen
 
     return nVersion;
 }
+
+// SMIB: a block reward must be final before it is spendable (see DEFAULT_MAX_REORG_DEPTH).
+static_assert(DEFAULT_MAX_REORG_DEPTH < COINBASE_MATURITY,
+    "SMIB: the default finality depth must be below coinbase maturity");
 
 /** Return whether switching from tip to a chain branching at fork is within the configured reorg depth. */
 bool IsReorgInRange(const CBlockIndex *tip, const CBlockIndex *fork)

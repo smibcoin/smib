@@ -22,8 +22,10 @@
 
 #include <optional>
 
-/** Default for -blockchain.maxReorgDepth. A value less than zero disables the feature */
-static const int DEFAULT_MAX_REORG_DEPTH = 200;
+/** Default for -blockchain.maxReorgDepth. A value less than zero disables the feature.
+    SMIB: 179 (Nexa: 200), one less than COINBASE_MATURITY (180), so a block reward is final (can no longer be
+    reorganised away) before it can be spent. About 6 hours at 2-minute blocks. */
+static const int DEFAULT_MAX_REORG_DEPTH = 179;
 /** Headers with less chain work than the active chain had this many blocks (about a day) below its tip, or
     test.maxReorgDepth blocks if that is deeper, are not stored */
 static const unsigned int LOW_WORK_HEADER_DEPTH = 720;
