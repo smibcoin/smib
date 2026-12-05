@@ -526,6 +526,11 @@ class Client:
                 self.worker, self.authorized = name, True
                 log.info("%s authorized as %s", self.name, self.worker)
                 self.send({"id": mid, "result": True, "error": None})
+                # GPU port: send the difficulty and job again now. BzMiner (tested 2026-12-05) ignores both while it
+                # is not yet authorized, and otherwise sat idle until the next block. lolMiner and Rigel don't mind.
+                if self.gpu and self.subscribed and self.pool.current:
+                    self.send({"id": None, "method": "mining.set_difficulty", "params": [self.difficulty]})
+                    self.notify_job(self.pool.current)
         elif method in ("mining.extranonce.subscribe", "mining.configure", "mining.suggest_difficulty"):
             self.send({"id": mid, "result": True, "error": None})
         elif method == "mining.submit":
