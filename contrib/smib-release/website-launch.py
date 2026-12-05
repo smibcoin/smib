@@ -2,7 +2,7 @@
 """Build the launch-day version of smibcoin.com from a release folder.
 
     python3 contrib/smib-release/website-launch.py --release-dir ~/smib-releases/smib-v1.0.0 \
-        --pool stratum+tcp://pool.smibcoin.com:7350 --explorer https://explorer.smibcoin.com
+        --pool stratum+tcp://pool.smibcoin.com:7350 --gpu-pool stratum+tcp://pool.smibcoin.com:7353 --explorer https://explorer.smibcoin.com
 
 Reads website/ (the pre-launch site), the release folder made by make-release.sh (SHA256SUMS + files) and
 doc/smib/genesis.md (written by launch.sh), and fills the marked blocks in index.html (<!--L:name-->...<!--/L:name-->):
@@ -84,10 +84,11 @@ def main():
     p.add_argument("--release-dir", required=True)
     p.add_argument("--genesis", default=os.path.join(REPO, "doc/smib/genesis.md"))
     p.add_argument("--pool", action="append", default=[], help="stratum URL (repeatable); none = no public pool")
+    p.add_argument("--gpu-pool", help="GPU-only stratum URL, e.g. stratum+tcp://pool.smibcoin.com:7353")
     p.add_argument("--explorer", help="explorer base URL, e.g. https://explorer.smibcoin.com")
     p.add_argument("--out", default=os.path.expanduser("~/smib-website-launch"))
     a = p.parse_args()
-    for u in a.pool:
+    for u in a.pool + ([a.gpu_pool] if a.gpu_pool else []):
         if not re.fullmatch(r"stratum\+tcp://[A-Za-z0-9.-]+:\d{1,5}", u):
             fail(f"pool URL {u!r} should look like stratum+tcp://pool.smibcoin.com:7350")
     if a.explorer and not re.fullmatch(r"https://[A-Za-z0-9.-]+/?", a.explorer):
@@ -115,8 +116,12 @@ def main():
                                 f'{e(g["launch_utc"])}.</strong> Genesis <code>{e(short)}</code></span></div>')
     if a.pool:
         pools = "".join(f"<li><code>{e(u)}</code></li>" for u in a.pool)
+        if a.gpu_pool:
+            pools += (f"<li><code>{e(a.gpu_pool)}</code> GPU only: easy starting difficulty, same pool and payouts. "
+                      "ASIC miner software is refused, and rigs over 500 MH/s are asked to use the main port.</li>")
         page = fill(page, "pool", f'<p class="note">SMIB pool{"s" if len(a.pool) > 1 else ""}:</p><ul class="pools">{pools}</ul>')
-        page = fill(page, "poolstep", f'<li><strong>Add the SMIB pool</strong> to your miner: <code>{e(a.pool[0])}</code></li>')
+        page = fill(page, "poolstep", f'<li><strong>Add the SMIB pool</strong> to your miner: <code>{e(a.pool[0])}</code>'
+                                      + (f' (GPUs: <code>{e(a.gpu_pool)}</code>)' if a.gpu_pool else '') + '</li>')
     else:
         page = fill(page, "pool", '<p class="note">No public pool yet: mine solo with a full node (see the docs that '
                                   'come with the wallet), or watch this page.</p>')
