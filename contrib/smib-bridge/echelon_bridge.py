@@ -24,7 +24,8 @@ How it works
   * GPU port (--gpu-port, off by default): same pool and payouts, but connections start at the low
     --gpu-start-diff so a GPU's first share comes quickly, and ASICs are turned away: by miner software
     name at subscribe (--gpu-block-agents), and by measured hashrate (over --gpu-max-mhs after
-    --gpu-check-after seconds -> told to use the main port and disconnected).
+    --gpu-check-after seconds -> told to use the main port and disconnected). GPU miners such as lolMiner
+    expect the commitment in smibd's display order, so the GPU port sends that (the ASIC port sends it reversed).
   * Accounting: every accepted share is appended to --share-log as one JSON line
     {"t", "worker", "diff", "achieved", "height", "job", "block"} for a later payout step.
     No payouts yet: block rewards go to the node's wallet (or --address).
@@ -108,7 +109,8 @@ class Node:
 
 
 class Job:
-    __slots__ = ("job_id", "cand_id", "commitment", "nbits", "block_target", "height", "tip", "nonces", "notify")
+    __slots__ = ("job_id", "cand_id", "commitment", "nbits", "block_target", "height", "tip", "nonces", "notify",
+                 "notify_gpu")
 
     def __init__(self, job_id, cand, height, tip):
         self.job_id = job_id
@@ -122,6 +124,9 @@ class Job:
         # Miners hash the commitment hex byte-for-byte as sent, so send the internal byte order.
         # "clean" must be a JSON boolean: IniMiner firmware ignores jobs with the string "true".
         self.notify = [job_id, self.commitment.hex(), cand["nBits"], f"{int(time.time()):016x}", True]
+        # GPU miners (lolMiner, tested 2026-12-05) reverse the commitment hex before hashing, so the GPU port sends
+        # smibd's display order. With the ASIC order every lolMiner share failed as "Low difficulty share".
+        self.notify_gpu = [job_id, self.commitment[::-1].hex()] + self.notify[2:]
 
 
 class Pool:
@@ -412,7 +417,7 @@ class Client:
     def notify_job(self, job):
         if self.subscribed:
             self.push_diff()
-            self.send({"id": None, "method": "mining.notify", "params": job.notify})
+            self.send({"id": None, "method": "mining.notify", "params": job.notify_gpu if self.gpu else job.notify})
             self.prev_diff = None  # shares from here on are for the current difficulty
 
     def vardiff(self):
@@ -434,7 +439,8 @@ class Client:
             if self.push_diff():
                 log.info("vardiff %s: %.2f shares/min -> share difficulty %.6g", self.worker, rate * 60, self.sent_diff)
                 if self.pool.current:  # IniMiner applies a new difficulty with the next job
-                    self.send({"id": None, "method": "mining.notify", "params": self.pool.current.notify})
+                    cur = self.pool.current
+                    self.send({"id": None, "method": "mining.notify", "params": cur.notify_gpu if self.gpu else cur.notify})
         self.window_start, self.window_shares = time.time(), 0
 
     def gpu_limit(self):

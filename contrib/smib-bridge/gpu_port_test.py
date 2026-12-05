@@ -35,6 +35,7 @@ def check(cond, what):
 
 class Miner:
     def __init__(self, port):
+        self.gpu = port == GPU  # the GPU port sends the commitment in display order, like lolMiner expects
         self.s = socket.create_connection(("127.0.0.1", port), timeout=10)
         self.buf = bytearray()
         self.mid = 0
@@ -86,6 +87,8 @@ class Miner:
 
     def mine_one(self):
         commitment, target = bytes.fromhex(self.job[1]), nexapow.target_for_difficulty(self.diff)
+        if self.gpu:
+            commitment = commitment[::-1]
         counter = int(time.time() * 1e6) & 0xFFFFFFFF
         while True:
             counter += 1
