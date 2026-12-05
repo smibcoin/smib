@@ -170,7 +170,7 @@ CONF="$H/.smib/service.conf"
 NEW=$(cat <<EOF
 # Written by contrib/smib-server/setup.sh. Edit, then: sudo systemctl restart smib
 NETWORK=$NETWORK
-POOL_ARGS="--public-stratum-url stratum+tcp://pool.$DOMAIN:7350 --explorer-url https://explorer.$DOMAIN --website-url https://www.$DOMAIN"
+POOL_ARGS="--public-stratum-url stratum+tcp://pool.$DOMAIN:7350 --gpu-port 7353 --public-gpu-stratum-url stratum+tcp://pool.$DOMAIN:7353 --explorer-url https://explorer.$DOMAIN --website-url https://www.$DOMAIN"
 EXPLORER=1
 EXPLORER_ARGS=""
 SEEDER=1
@@ -236,6 +236,7 @@ else
   ufw allow 443/tcp comment 'pool site + explorer (HTTPS)' >/dev/null
   ufw allow "$P2P/tcp" comment "SMIB $NETWORK P2P" >/dev/null
   ufw allow 7350/tcp comment 'SMIB stratum pool' >/dev/null
+  ufw allow 7353/tcp comment 'SMIB stratum pool, GPU port' >/dev/null
   ufw allow 53/udp comment 'SMIB DNS seeder' >/dev/null
   ufw allow 5353/udp comment 'SMIB DNS seeder (after redirect)' >/dev/null
   ufw --force enable >/dev/null || die "ufw enable failed"
@@ -403,6 +404,7 @@ else
     check "unknown host names are refused (https)" "! curl -fsk https://127.0.0.1/"
   fi
   check "stratum port 7350 open" "timeout 3 bash -c '</dev/tcp/127.0.0.1/7350'"
+  check "GPU stratum port 7353 open" "timeout 3 bash -c '</dev/tcp/127.0.0.1/7353'"
   check "DNS seeder answers (seed.$DOMAIN on 5353)" "dig +short +time=2 +tries=1 @127.0.0.1 -p 5353 seed.$DOMAIN NS | grep -q seed-ns"
   check "explorer/pool not exposed directly" "! ss -ltn | grep -E '0.0.0.0:(7351|7352) '"
 fi
@@ -419,6 +421,7 @@ HTTPS: $([ -d "/etc/letsencrypt/live/pool.$DOMAIN" ] && echo "on (certificates r
 Updates:  security updates daily; automatic restart at 08:30 UTC only when an update needs one
 Off-server backup: $([ -f /etc/cron.d/smib-offsite-backup ] && echo "on, daily 03:47 (log: ~smib/smib-logs/offsite-backup.log)" || echo "off (see README 'Backups')")
 Miners:   stratum+tcp://pool.$DOMAIN:7350   (username = SMIB address, optionally .rigname)
+GPUs:     stratum+tcp://pool.$DOMAIN:7353   (GPU-only port: low starting difficulty, no ASICs)
 Status:   sudo -u smib ~smib/nexa/contrib/smib-bridge/smib-service.sh status
 Logs:     ~smib/smib-logs/  and  sudo journalctl -u smib
 Payouts are a DRY RUN until you set PAY=1 in ~smib/.smib/service.conf and restart (sudo systemctl restart smib).

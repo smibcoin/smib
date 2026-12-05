@@ -321,17 +321,23 @@
 
   // ---------------------------------------------------------------- setup helper
   function renderSetup() {
-    const url = (state.pool && state.pool.pool.stratum_url) || "stratum+tcp://POOL-ADDRESS:7350";
+    const p = (state.pool && state.pool.pool) || {};
+    const kind = $("kind").value;
+    const mainUrl = p.stratum_url || "stratum+tcp://POOL-ADDRESS:7350";
+    const gpuUrl = kind === "gpu" ? p.gpu_stratum_url : "";
+    const url = gpuUrl || mainUrl;
     const addr = ($("s-addr").value || "").trim() || "smib:YOUR_ADDRESS";
     const rig = ($("s-rig").value || "").replace(RIG, "").slice(0, 40) || "rig1";
-    const kind = $("kind").value;
     const worker = addr + "." + rig;
     $("s-out").textContent = kind === "asic"
       ? "Pool URL:   " + url + "\nWorker:     " + worker + "\nPassword:   x"
       : "Algorithm:  NexaPow (often listed as \"nexa\" or \"nexapow\")\nPool:       " + url + "\nWallet/user: " + worker + "\nPassword:   x";
     text("s-note", kind === "asic"
       ? "In the miner's web page, put these in Pool 1 and save. The miner restarts and starts hashing after a minute or two."
-      : "Every GPU miner names these options a little differently: use its NexaPow (Nexa) example and swap in the pool and worker above.");
+      : "Every GPU miner names these options a little differently: use its NexaPow (Nexa) example and swap in the pool and worker above." +
+        (gpuUrl ? " This is the GPU port: it starts at an easy share difficulty and is for GPUs only (" +
+          (p.gpu_max_mhs ? "up to " + Number(p.gpu_max_mhs).toLocaleString() + " MH/s per rig; bigger rigs and " : "") +
+          "ASICs use " + mainUrl + ")." : ""));
     const bad = $("s-addr").value && !ADDRESS.test($("s-addr").value.trim());
     text("copied", bad ? "That address doesn't look right: it should start with smib:" : "");
   }

@@ -259,6 +259,8 @@ class Site:
                      "addresses_online": len({address_of(w) for w in online}),
                      "blocks_24h": blocks_24h, "blocks_total": st.blocks_found, "fee_percent": a.fee_percent,
                      "min_payout": a.min_payout, "stratum_url": a.public_stratum_url or "",
+                     "gpu_stratum_url": getattr(a, "public_gpu_stratum_url", "") or "",
+                     "gpu_max_mhs": getattr(a, "gpu_max_mhs", 0) if getattr(a, "gpu_port", 0) else 0,
                      "explorer_url": a.explorer_url or "", "website_url": a.website_url or "",
                      # The network figure comes from the difficulty and lags behind sudden hashrate jumps; the pool can't be
                      # more than the whole network, so cap the share at 100% (the network figure itself stays as is).

@@ -21,6 +21,10 @@ How it works
       - the submitted nonce hex goes to submitminingsolution unchanged;
       - messages carry "jsonrpc": "2.0"; difficulty units match smibd's "difficulty" (diff 1 ~ 2^32 hashes).
   * Share difficulty: vardiff, aiming at one share per --share-interval seconds per miner.
+  * GPU port (--gpu-port, off by default): same pool and payouts, but connections start at the low
+    --gpu-start-diff so a GPU's first share comes quickly, and ASICs are turned away: by miner software
+    name at subscribe (--gpu-block-agents), and by measured hashrate (over --gpu-max-mhs after
+    --gpu-check-after seconds -> told to use the main port and disconnected).
   * Accounting: every accepted share is appended to --share-log as one JSON line
     {"t", "worker", "diff", "achieved", "height", "job", "block"} for a later payout step.
     No payouts yet: block rewards go to the node's wallet (or --address).
@@ -55,6 +59,10 @@ VARDIFF_MIN_SHARES = 8  # shares needed before vardiff judges a miner's rate (un
 WORKER_RE = re.compile(r"[A-Za-z0-9:._-]{1,128}")  # "<address>.<rig>"; shown on the stats page and in logs
 NONCE_RE = re.compile(r"[0-9a-f]{32}")  # 16-byte nonce; bytes.fromhex() would skip whitespace, so match strictly
 JOB_ID_RE = re.compile(r"[0-9a-f]{1,16}")
+
+# GPU port: miner software names (the subscribe "agent") that belong to NexaPow ASICs. Matchbox and INIBOX
+# firmware reports "IniMiner/v20.0.0". Case-insensitive regular expression; --gpu-block-agents replaces it.
+DEFAULT_GPU_BLOCK_AGENTS = r"iniminer|inibox|matchbox|dragon ?ball"
 
 
 def safe(text, limit=80):
@@ -295,6 +303,7 @@ class Pool:
         if late:
             self.stats["late"] += 1
         self.work[client.worker] = self.work.get(client.worker, 0.0) + share_diff
+        client.work += share_diff  # this connection's own total (GPU port hashrate limit)
         entry = {"t": round(time.time(), 3), "worker": client.worker, "diff": share_diff,
                  "achieved": float(f"{achieved:.6g}"), "height": job.height, "job": job_id, "block": is_block}
         if late:
@@ -358,14 +367,17 @@ class Pool:
 
 
 class Client:
-    def __init__(self, pool, reader, writer):
+    def __init__(self, pool, reader, writer, gpu=False):
         self.pool = pool
         self.reader, self.writer = reader, writer
         peer = writer.get_extra_info("peername")
         self.name = f"{peer[0]}:{peer[1]}" if peer else "?"
         self.worker = self.name  # replaced by the authorize name
         self.extranonce = pool.new_extranonce()
-        self.difficulty = pool.args.start_diff
+        self.gpu = gpu  # connected on the GPU port
+        self.difficulty = pool.args.gpu_start_diff if gpu else pool.args.start_diff
+        self.work = 0.0  # accepted share difficulty on this connection
+        self.started = time.time()
         self.sent_diff = None  # what the miner was last told
         self.prev_diff = None  # the value before that (grace for in-flight shares)
         self.window_start = time.time()
@@ -425,6 +437,24 @@ class Client:
                     self.send({"id": None, "method": "mining.notify", "params": self.pool.current.notify})
         self.window_start, self.window_shares = time.time(), 0
 
+    def gpu_limit(self):
+        """GPU port only: once --gpu-check-after seconds have passed, a connection whose accepted work comes to more
+        than --gpu-max-mhs is told to use the main port and disconnected. ASIC firmware can't slow itself down, and
+        a GPU rig that big gets the same payout per hash on the main port, so reconnecting to dodge the check gains
+        nothing."""
+        a = self.pool.args
+        elapsed = time.time() - self.started
+        if not self.gpu or a.gpu_max_mhs <= 0 or elapsed < a.gpu_check_after or self.close_reason:
+            return
+        mhs = self.work * 2**32 / elapsed / 1e6  # diff 1 ~ 2^32 hashes
+        if mhs > a.gpu_max_mhs:
+            shown = f"{mhs:,.0f}" if mhs >= 10 else f"{mhs:.2g}"
+            msg = (f"This port is for GPU miners (up to {a.gpu_max_mhs:,g} MH/s per connection). Your miner did about "
+                   f"{shown} MH/s: please use port {a.port}.")
+            self.send({"id": None, "method": "client.show_message", "params": [msg]})
+            self.close_reason = f"over the GPU port limit ({shown} > {a.gpu_max_mhs:g} MH/s)"
+            log.info("%s (%s): %s", self.name, self.worker, self.close_reason)
+
     def take_token(self):
         """Submit rate limit: --submit-rate per second, bursts up to --submit-burst."""
         now = time.time()
@@ -463,6 +493,13 @@ class Client:
         if not isinstance(params, list):
             raise ValueError("params is not a list")
         if method == "mining.subscribe":
+            agent = str(params[0]) if params else ""
+            if self.gpu and self.pool.args.gpu_block_re.search(agent):
+                log.info("%s: ASIC miner software %s on the GPU port, refused", self.name, safe(agent, 60))
+                self.send({"id": mid, "result": None,
+                           "error": [24, f"This port is for GPU miners. ASICs: please use port {self.pool.args.port}", None]})
+                self.close_reason = "ASIC miner software on the GPU port"
+                return
             self.subscribed = True
             log.info("%s subscribed (agent %s), extranonce %s", self.name, safe(params[0] if params else "?", 60),
                      self.extranonce)
@@ -506,6 +543,7 @@ class Client:
             self.reject_streak = self.reject_streak + 1 if err else 0
             if self.reject_streak >= self.pool.args.max_reject_streak:
                 self.close_reason = f"{self.reject_streak} rejected submits in a row"
+            self.gpu_limit()
             self.vardiff()
         else:
             log.info("%s sent unhandled method %s", self.name, safe(method, 40))
@@ -617,8 +655,28 @@ async def main():
     p.add_argument("--submit-rate", type=float, default=20, help="submits per second allowed per connection")
     p.add_argument("--submit-burst", type=int, default=100, help="burst of submits allowed per connection")
     p.add_argument("--max-reject-streak", type=int, default=50, help="disconnect after this many rejects in a row")
+    # GPU port: same pool, gentler start, no ASICs (2026-12-04)
+    p.add_argument("--gpu-port", type=int, default=0, help="second stratum port for GPU miners only (0 = off; SMIB uses 7353: 7351 is the stats page, "
+                        "7352 the explorer)")
+    p.add_argument("--gpu-start-diff", type=float, default=0.05,
+                   help="initial share difficulty on the GPU port (default 0.05: a 20 MH/s card's first share in ~11 s)")
+    p.add_argument("--gpu-max-mhs", type=float, default=500,
+                   help="GPU port: disconnect a connection averaging more than this many MH/s (0 = no limit; "
+                        "a Matchbox does ~850, an INIBOX ~2,000)")
+    p.add_argument("--gpu-check-after", type=float, default=180,
+                   help="GPU port: seconds of mining before the hashrate limit is judged (default 180)")
+    p.add_argument("--gpu-block-agents", default=DEFAULT_GPU_BLOCK_AGENTS,
+                   help="GPU port: refuse miners whose software name matches this regular expression (case-insensitive)")
+    p.add_argument("--public-gpu-stratum-url", default="",
+                   help="GPU port URL shown on the pool site, e.g. stratum+tcp://pool.smibcoin.com:7353")
     p.add_argument("--debug", action="store_true", help="log every stratum message")
     args = p.parse_args()
+    try:
+        args.gpu_block_re = re.compile(args.gpu_block_agents, re.I)
+    except re.error as e:
+        sys.exit(f"--gpu-block-agents is not a valid regular expression: {e}")
+    if args.gpu_port and args.gpu_port in (args.port, args.stats_port):
+        sys.exit(f"--gpu-port {args.gpu_port} clashes with the stratum or stats port")
 
     logging.basicConfig(level=logging.DEBUG if args.debug else logging.INFO,
                         format="%(asctime)s %(levelname)s %(message)s")
@@ -632,10 +690,18 @@ async def main():
     pool.chain_info = info
     server = await asyncio.start_server(lambda r, w: Client(pool, r, w).run(), args.listen, args.port)
     log.info("Echelon stratum listening on %s:%d (share log %s)", args.listen, args.port, args.share_log)
+    gpu_server = None
+    if args.gpu_port:
+        gpu_server = await asyncio.start_server(lambda r, w: Client(pool, r, w, gpu=True).run(), args.listen, args.gpu_port)
+        log.info("GPU stratum listening on %s:%d (start difficulty %g, limit %g MH/s after %g s, refusing agents /%s/)",
+                 args.listen, args.gpu_port, args.gpu_start_diff, args.gpu_max_mhs, args.gpu_check_after,
+                 args.gpu_block_agents)
     if args.stats_port:
         pool.stats_server = await stats_page.serve(pool, args.stats_listen, args.stats_port, log)
     asyncio.create_task(pool.work_loop())
     asyncio.create_task(pool.stats_loop())
+    if gpu_server:
+        asyncio.create_task(gpu_server.serve_forever())
     async with server:
         await server.serve_forever()
 
