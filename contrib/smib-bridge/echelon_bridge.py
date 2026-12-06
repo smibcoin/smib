@@ -26,6 +26,10 @@ How it works
     name at subscribe (--gpu-block-agents), and by measured hashrate (over --gpu-max-mhs after
     --gpu-check-after seconds -> told to use the main port and disconnected). GPU miners such as lolMiner
     expect the commitment in smibd's display order, so the GPU port sends that (the ASIC port sends it reversed).
+  * GPU miners on the main port: until a connection's first accepted share, a share that fails is checked again
+    in the GPU byte order. If it passes there, the connection is switched to GPU-order jobs (that one share is
+    still refused: it was hashed against the wrong header). So a GPU rig sent away from the GPU port by the
+    hashrate limit can mine on the main port. ASIC shares pass the normal check and never reach this.
   * Accounting: every accepted share is appended to --share-log as one JSON line
     {"t", "worker", "diff", "achieved", "height", "job", "block"} for a later payout step.
     No payouts yet: block rewards go to the node's wallet (or --address).
@@ -146,7 +150,7 @@ class Pool:
         self.extranonce_counter = 0
         self.refresh_event = asyncio.Event()
         self.block_diff = 0.0
-        self.stats = {"shares": 0, "blocks": 0, "low": 0, "stale": 0, "dup": 0, "late": 0, "node_rejected": 0}
+        self.stats = {"shares": 0, "blocks": 0, "low": 0, "stale": 0, "dup": 0, "late": 0, "node_rejected": 0, "gpu_switch": 0}
         self.work = {}  # worker -> credited difficulty since the last STATS line
         self.stats_page = stats_page.Stats(args.share_log)  # read the log before appending to it
         self.chain_info = None  # latest getblockchaininfo, for the stats page
@@ -293,6 +297,19 @@ class Pool:
         # difficulty change and a share for the old difficulty can cross on the wire.
         share_diff = client.credit_diff()
         share_target = nexapow.target_for_difficulty(share_diff)
+        if (powv is None or powv > share_target) and not client.gpu_order and client.accepted == 0:
+            # Main port: a GPU miner (lolMiner and others) reverses the commitment before hashing. If the share
+            # meets the target in that order, switch this connection to GPU-order jobs. Tried only until the first
+            # accepted share, so it costs at most --max-reject-streak extra hashes per connection.
+            powv_gpu = await asyncio.get_running_loop().run_in_executor(
+                self.pow_pool, nexapow.pow_value, job.commitment[::-1], nonce)
+            if powv_gpu is not None and powv_gpu <= share_target:
+                client.gpu_order = True
+                self.stats["gpu_switch"] += 1
+                log.info("%s (%s) hashes in GPU byte order: switched to GPU-order jobs", client.name, client.worker)
+                if self.current:
+                    client.notify_job(self.current)
+                return [23, "Low difficulty share (GPU miner detected: sent a new job in GPU byte order)", None]
         if powv is None or powv > share_target:
             self.stats["low"] += 1
             client.rejected += 1
@@ -380,6 +397,7 @@ class Client:
         self.worker = self.name  # replaced by the authorize name
         self.extranonce = pool.new_extranonce()
         self.gpu = gpu  # connected on the GPU port
+        self.gpu_order = gpu  # send jobs in GPU byte order (always on the GPU port; on the main port once detected)
         self.difficulty = pool.args.gpu_start_diff if gpu else pool.args.start_diff
         self.work = 0.0  # accepted share difficulty on this connection
         self.started = time.time()
@@ -417,7 +435,7 @@ class Client:
     def notify_job(self, job):
         if self.subscribed:
             self.push_diff()
-            self.send({"id": None, "method": "mining.notify", "params": job.notify_gpu if self.gpu else job.notify})
+            self.send({"id": None, "method": "mining.notify", "params": job.notify_gpu if self.gpu_order else job.notify})
             self.prev_diff = None  # shares from here on are for the current difficulty
 
     def vardiff(self):
@@ -440,7 +458,7 @@ class Client:
                 log.info("vardiff %s: %.2f shares/min -> share difficulty %.6g", self.worker, rate * 60, self.sent_diff)
                 if self.pool.current:  # IniMiner applies a new difficulty with the next job
                     cur = self.pool.current
-                    self.send({"id": None, "method": "mining.notify", "params": cur.notify_gpu if self.gpu else cur.notify})
+                    self.send({"id": None, "method": "mining.notify", "params": cur.notify_gpu if self.gpu_order else cur.notify})
         self.window_start, self.window_shares = time.time(), 0
 
     def gpu_limit(self):

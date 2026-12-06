@@ -7,8 +7,9 @@
 Starts its own pool (stratum 127.0.0.1:17360, stats 17361, GPU port 17362) with tiny difficulties and a tiny
 GPU hashrate limit, so a CPU can play both "GPU" and "ASIC". Checks: ASIC miner software is refused on the GPU
 port but works on the main port; the GPU port starts at its own difficulty; a connection over the hashrate limit
-is told to use the main port and disconnected, while the main port has no limit; the pool site shows the GPU
-URL; and a GPU port that clashes with another port is refused at start.
+is told to use the main port and disconnected, while the main port has no limit; a GPU miner on the main port is
+detected by its byte order and switched to GPU-order jobs; the pool site shows the GPU URL; and a GPU port that
+clashes with another port is refused at start.
 """
 import json
 import os
@@ -34,8 +35,10 @@ def check(cond, what):
 
 
 class Miner:
-    def __init__(self, port):
-        self.gpu = port == GPU  # the GPU port sends the commitment in display order, like lolMiner expects
+    def __init__(self, port, gpu_software=None):
+        # GPU miner software (lolMiner) reverses the commitment before hashing. The GPU port sends it in that order
+        # already; on the main port, gpu_software=True plays a GPU miner that hashes the "wrong" order at first.
+        self.gpu = port == GPU if gpu_software is None else gpu_software
         self.s = socket.create_connection(("127.0.0.1", port), timeout=10)
         self.buf = bytearray()
         self.mid = 0
@@ -88,7 +91,7 @@ class Miner:
     def mine_one(self):
         commitment, target = bytes.fromhex(self.job[1]), nexapow.target_for_difficulty(self.diff)
         if self.gpu:
-            commitment = commitment[::-1]
+            commitment = commitment[::-1]  # what lolMiner does with every job it gets
         counter = int(time.time() * 1e6) & 0xFFFFFFFF
         while True:
             counter += 1
@@ -195,6 +198,25 @@ def main():
         n, closed = asic.mine_for(8)
         check(n > 0 and not closed, f"main port: no hashrate limit ({n} shares in 8 s, still connected)")
 
+        print("[GPU miner on the main port]")
+        g2 = Miner(PORT, gpu_software=True)
+        check(g2.login("lolMiner 1.98a", "smibtest:gpu.rig2").get("result") is True, "main port accepts lolMiner")
+        first_job = g2.job[1]
+        r = None
+        for _ in range(10):  # a wrong-order share can pass by luck (about 1 in 430 at this difficulty): try again
+            r = g2.mine_one()
+            if r.get("error"):
+                break
+        check(r.get("error") and r["error"][0] == 23 and "GPU" in r["error"][1],
+              f"main port: first GPU-order share is refused with a GPU notice ({r.get('error')})")
+        check(g2.job[1] == bytes.fromhex(first_job)[::-1].hex(),
+              "main port: the pool re-sent the job in GPU byte order")
+        n, closed = g2.mine_for(8)
+        check(n > 0 and not closed, f"main port: GPU miner's shares accepted after the switch ({n} in 8 s, no limit)")
+        a_n, closed = asic.mine_for(3)
+        check(a_n > 0 and not closed, f"main port: ASIC still accepted alongside ({a_n} shares)")
+        check(asic.job[1] != g2.job[1], "main port: ASIC keeps its own byte order")
+
         print("[pool site]")
         p = http_json("/api/pool")["pool"]
         check(p.get("gpu_stratum_url") == "stratum+tcp://pool.example:7352", "API shows the GPU stratum URL")
@@ -210,6 +232,7 @@ def main():
         check("Traceback" not in log, "no tracebacks in the pool log")
         check("GPU stratum listening" in log and "ASIC miner software" in log and "over the GPU port limit" in log,
               "pool log records the GPU port, the refused ASIC and the limit")
+        check("switched to GPU-order jobs" in log, "pool log records the main-port GPU switch")
     print()
     print("ALL PASSED" if not fails else f"{len(fails)} FAILED: " + "; ".join(fails))
     sys.exit(1 if fails else 0)
