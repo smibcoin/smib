@@ -47,6 +47,7 @@ class FakeClient:
     def __init__(self, name="smibtest:grace.rig1"):
         self.worker = name
         self.accepted = self.rejected = 0
+        self.work = 0.0  # per-connection credited difficulty (the pool tracks it for the GPU port limit)
 
     def credit_diff(self):
         return SHARE_DIFF
