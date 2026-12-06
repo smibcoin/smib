@@ -692,7 +692,7 @@ public:
         // SMIB launch anchor: ASERT starts at this time and difficulty instead of genesis's.
         // !!! PLACEHOLDER: set asertAnchorTime to the real public launch time before release !!!
         consensus.asertAnchorTime = 1798761600; // 2027-01-01 00:00 UTC (placeholder)
-        consensus.asertAnchorBits = 0x1c00ea8f; // difficulty 279.4 = sized for ~10 GH/s at launch
+        consensus.asertAnchorBits = 0x1c009c5f; // difficulty 419.1 = sized for ~15 GH/s at launch (owner, 2026-12-05)
 
         // Height of the First block for which GTP > fork time (ie we culd start
         // accepting txns in the mempool according to the fork1 new rules

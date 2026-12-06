@@ -24,7 +24,7 @@ such as the DragonBall A21 and the Matchbox.
 New coins are often mined out in the first hours, when large miners arrive and
 the difficulty is still at its minimum. SMIB avoids this:
 
-- **Block 1 starts at a realistic difficulty** (about 10 GH/s of hashrate), not the minimum.
+- **Block 1 starts at a realistic difficulty** (about 15 GH/s of hashrate), not the minimum.
 - The difficulty follows a **launch schedule**: blocks timestamped before the launch
   time are exponentially harder, so nobody can mine early.
 - For the launch, the difficulty reacts within hours (2-hour half-life) rather than days.
